@@ -34,8 +34,11 @@ def main(argv: list[str] | None = None):
         validate_snapshot(args.source)
         destination = args.state / "snapshots" / uuid.uuid4().hex
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(args.source, destination)
-        validate_snapshot(destination)
+        with TemporaryDirectory(dir=destination.parent, prefix=".import-") as temporary:
+            incoming = Path(temporary) / "snapshot"
+            shutil.copytree(args.source, incoming)
+            validate_snapshot(incoming)
+            incoming.rename(destination)
         with TemporaryDirectory(dir=args.state, prefix=".active-") as temporary:
             pointer = Path(temporary) / "pointer"
             pointer.write_text(str(destination.resolve()), encoding="utf-8")
