@@ -1,3 +1,4 @@
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -58,3 +59,31 @@ def test_failed_copy_validation_preserves_the_previous_import(tmp_path, monkeypa
     assert active.read_bytes() == previous
     assert validate_snapshot(valid_copy) == before
     assert set((state / "snapshots").iterdir()) == {valid_copy}
+
+
+@pytest.mark.parametrize("layout", ["same", "nested", "state_alias", "snapshots_alias"])
+def test_rejects_state_paths_that_write_inside_the_source(tmp_path, monkeypatch, capsys, layout):
+    source = tmp_path / "source"
+    shutil.copytree(default_fixture(), source)
+    state = tmp_path / "state"
+    if layout == "same":
+        state = source
+    elif layout == "nested":
+        state = source / "state"
+    elif layout == "state_alias":
+        state.symlink_to(source, target_is_directory=True)
+    else:
+        state.mkdir()
+        (state / "snapshots").symlink_to(source, target_is_directory=True)
+
+    def unexpected_copy(*args):
+        pytest.fail("Ingest attempted to copy the source into itself")
+
+    before = sorted(source.rglob("*"))
+    monkeypatch.setattr(cli.shutil, "copytree", unexpected_copy)
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--state", str(state), "ingest", str(source)])
+
+    assert error.value.code == 2
+    assert "outside the source snapshot" in capsys.readouterr().err
+    assert sorted(source.rglob("*")) == before

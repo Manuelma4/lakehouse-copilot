@@ -32,9 +32,13 @@ def main(argv: list[str] | None = None):
         print(json.dumps(validate_snapshot(args.snapshot), indent=2))
     elif args.command == "ingest":
         validate_snapshot(args.source)
-        destination = args.state / "snapshots" / uuid.uuid4().hex
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=destination.parent, prefix=".import-") as temporary:
+        source = args.source.resolve()
+        snapshots = args.state / "snapshots"
+        if args.state.resolve().is_relative_to(source) or snapshots.resolve().is_relative_to(source):
+            parser.error("State directory and its snapshots directory must be outside the source snapshot")
+        destination = snapshots / uuid.uuid4().hex
+        snapshots.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=snapshots, prefix=".import-") as temporary:
             incoming = Path(temporary) / "snapshot"
             shutil.copytree(args.source, incoming)
             validate_snapshot(incoming)

@@ -88,8 +88,10 @@ arena-copilot --state data/private-import ingest data/input/producer-snapshot
 
 The [contract](../CONTRACT.md) validates paths, checksums, schemas, distributions
 and temporal cutoffs. Ingest validates the source, copies it into the state
-directory and validates the copy in a temporary location. A copy that fails
-validation is removed and the last verified package stays recorded in `ACTIVE`.
+directory and validates the copy in a temporary location. Keep the state directory
+and its `snapshots/` subdirectory outside the source package, including when
+using symbolic links. A copy that fails validation is removed and the last
+verified package stays recorded in `ACTIVE`.
 Imports sharing a state directory keep separate validated copies.
 The last successful pointer update records its copy in `ACTIVE`.
 To serve an imported package, pass the absolute path printed by that import.
