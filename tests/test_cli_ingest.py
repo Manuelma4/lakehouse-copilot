@@ -61,7 +61,7 @@ def test_failed_copy_validation_preserves_the_previous_import(tmp_path, monkeypa
     assert set((state / "snapshots").iterdir()) == {valid_copy}
 
 
-@pytest.mark.parametrize("layout", ["same", "nested", "state_alias", "snapshots_alias"])
+@pytest.mark.parametrize("layout", ["same", "nested", "state_alias", "snapshots_alias", "case_alias", "case_nested"])
 def test_rejects_state_paths_that_write_inside_the_source(tmp_path, monkeypatch, capsys, layout):
     source = tmp_path / "source"
     shutil.copytree(default_fixture(), source)
@@ -72,9 +72,14 @@ def test_rejects_state_paths_that_write_inside_the_source(tmp_path, monkeypatch,
         state = source / "state"
     elif layout == "state_alias":
         state.symlink_to(source, target_is_directory=True)
-    else:
+    elif layout == "snapshots_alias":
         state.mkdir()
         (state / "snapshots").symlink_to(source, target_is_directory=True)
+    else:
+        alias = source.with_name("SOURCE")
+        if not alias.exists() or not alias.samefile(source):
+            pytest.skip("requires a case-insensitive test filesystem")
+        state = alias if layout == "case_alias" else alias / "new-state"
 
     def unexpected_copy(*args):
         pytest.fail("Ingest attempted to copy the source into itself")

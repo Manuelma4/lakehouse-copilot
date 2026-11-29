@@ -12,6 +12,18 @@ from .agent import Copilot
 from .snapshot import default_fixture, validate_snapshot
 
 
+def _inside_source(path: Path, source: Path) -> bool:
+    # Compare directory identity because resolved paths can retain case aliases.
+    resolved = path.resolve()
+    for candidate in (resolved, *resolved.parents):
+        try:
+            if candidate.samefile(source):
+                return True
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+    return False
+
+
 def main(argv: list[str] | None = None):
     load_dotenv()
     parser = argparse.ArgumentParser(description="Arena evidence-based sports copilot")
@@ -34,7 +46,7 @@ def main(argv: list[str] | None = None):
         validate_snapshot(args.source)
         source = args.source.resolve()
         snapshots = args.state / "snapshots"
-        if args.state.resolve().is_relative_to(source) or snapshots.resolve().is_relative_to(source):
+        if _inside_source(args.state, source) or _inside_source(snapshots, source):
             parser.error("State directory and its snapshots directory must be outside the source snapshot")
         destination = snapshots / uuid.uuid4().hex
         snapshots.mkdir(parents=True, exist_ok=True)
