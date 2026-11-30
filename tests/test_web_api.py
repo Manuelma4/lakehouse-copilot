@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from arena_copilot import analytics
 from arena_copilot.agent import Copilot, MODEL_LOCK
 from arena_copilot.api import create_app
 from arena_copilot.analytics import public_snapshot
@@ -35,10 +36,41 @@ def test_public_export_is_complete_and_refuses_api_data(tmp_path):
     agent = Copilot(default_fixture(), tmp_path)
     payload = public_snapshot(agent)
     assert len(payload["matches"]) == 600 and len(payload["teams"]) == 16
+    assert len(payload["competitions"]) == 6
     agent.manifest = dict(agent.manifest, data_kind="api", providers=["pandascore"])
     with pytest.raises(ValueError, match="synthetic"):
         public_snapshot(agent)
     agent.close()
+
+
+@pytest.mark.parametrize("section", ["team rows", "competitions"])
+def test_public_export_rejects_partial_collections_without_replacing_asset(tmp_path, monkeypatch, section):
+    agent = Copilot(default_fixture(), tmp_path / "state")
+    output = tmp_path / "snapshot.json"
+    output.write_text("previous export", encoding="utf-8")
+    if section == "team rows":
+        table_rows = analytics.table_rows
+
+        def limited_teams(snapshot, table, **kwargs):
+            rows, total = table_rows(snapshot, table, **kwargs)
+            return rows, total + (table == "team_stats" and kwargs.get("limit") == 5000)
+
+        monkeypatch.setattr(analytics, "table_rows", limited_teams)
+    else:
+        competitions = analytics.SportsCatalog.competitions
+
+        def limited_competitions(catalog, **kwargs):
+            page = competitions(catalog, **kwargs)
+            return dict(page, total=page["total"] + 1)
+
+        monkeypatch.setattr(analytics.SportsCatalog, "competitions", limited_competitions)
+
+    try:
+        with pytest.raises(ValueError, match=section):
+            analytics.write_public_snapshot(agent, output)
+        assert output.read_text(encoding="utf-8") == "previous export"
+    finally:
+        agent.close()
 
 
 def test_snapshot_prediction_comparison_uses_utc_instants(tmp_path):

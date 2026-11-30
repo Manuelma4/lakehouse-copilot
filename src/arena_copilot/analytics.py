@@ -91,10 +91,15 @@ def public_snapshot(agent):
     matches, total = table_rows(agent.snapshot, "matches", limit=5000)
     if total > len(matches):
         raise ValueError("Public demo is limited to 5,000 canonical matches; choose a smaller snapshot")
-    teams, _ = table_rows(agent.snapshot, "team_stats", limit=5000)
+    teams, team_total = table_rows(agent.snapshot, "team_stats", limit=5000)
+    if team_total > len(teams):
+        raise ValueError("Public demo is limited to 5,000 team rows; choose a smaller snapshot")
     sports = sports_catalog(agent)
     if sports.history is not None and len(sports.history) > 50_000:
         raise ValueError("Public demo is limited to 50000 observation history rows")
+    competitions = sports.competitions(limit=1000)
+    if competitions["total"] > len(competitions["rows"]):
+        raise ValueError("Public demo is limited to 1,000 competitions; choose a smaller snapshot")
     return dict(manifest=agent.manifest, snapshot_fingerprint=agent.snapshot_fingerprint,
         matches=matches, teams=teams, predictions=agent.tools.read_json("predictions.json"),
         model_report=agent.tools.read_json("model_report.json"), quality=agent.tools.read_json("quality.json"),
@@ -104,7 +109,7 @@ def public_snapshot(agent):
         sports_contract=dict(version="sports-1.0", competition_id="sport + '-' + sha256(exact competition UTF8)[:16]",
             coverage_label="Observed snapshot coverage", table_label="Observed results table — not official standings",
             history_basis="observation_history" if sports.history is not None else "current_rows_only"),
-        competitions=sports.competitions(limit=1000)["rows"])
+        competitions=competitions["rows"])
 
 
 def write_public_snapshot(agent, output: Path):
