@@ -34,6 +34,20 @@ def test_web_queries_have_correct_scope_counts_and_parameterized_filters(tmp_pat
         assert client.get("/quality").json()["incidents"]
 
 
+def test_matches_accept_the_last_calendar_day_as_an_upper_bound(tmp_path):
+    agent = Copilot(default_fixture(), tmp_path)
+    with TestClient(create_app(agent), raise_server_exceptions=False) as client:
+        default = client.get("/matches?limit=2").json()
+        query = client.get("/matches?date_to=9999-12-31&limit=2")
+        assert query.status_code == 200
+        assert query.json()["total"] == default["total"] == 600
+        assert query.json()["rows"] == default["rows"]
+
+        last_day = client.get("/matches?date_from=9999-12-31&date_to=9999-12-31")
+        assert last_day.status_code == 200
+        assert last_day.json()["total"] == 0
+
+
 def test_team_pages_preserve_filtered_total_and_order(tmp_path):
     agent = Copilot(default_fixture(), tmp_path)
     with TestClient(create_app(agent)) as client:

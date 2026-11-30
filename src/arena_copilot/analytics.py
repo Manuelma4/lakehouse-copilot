@@ -1,7 +1,7 @@
 """Read-only, parameterized web queries over a verified immutable snapshot."""
 
 import json
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timezone
 from pathlib import Path
 
 import duckdb
@@ -45,8 +45,8 @@ def table_rows(snapshot: Path, table: str, sport=None, team_name=None, status=No
             conditions.append("CAST(start_time AS TIMESTAMPTZ) >= ?")
             params.append(datetime.combine(begin, time.min, timezone.utc))
         if end:
-            conditions.append("CAST(start_time AS TIMESTAMPTZ) < ?")
-            params.append(datetime.combine(end + timedelta(days=1), time.min, timezone.utc))
+            conditions.append("CAST(start_time AS TIMESTAMPTZ) <= ?")
+            params.append(datetime.combine(end, time.max, timezone.utc))
     if order not in ("asc", "desc"):
         raise ValueError("Match order must be asc or desc")
     where = " WHERE " + " AND ".join(conditions) if conditions else ""

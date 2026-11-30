@@ -67,6 +67,9 @@ page. Rows are ordered by descending win rate, then by team ID and sport.
 curl --fail --silent --show-error 'http://127.0.0.1:8000/api/teams?sport=football&limit=3&offset=3'
 ```
 
+Match date filters use inclusive UTC calendar dates. A query with only
+`date_to` includes matches through the end of that UTC day.
+
 ## Generation and retrieval
 
 ```bash
