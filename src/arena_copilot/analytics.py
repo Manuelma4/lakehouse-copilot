@@ -50,7 +50,7 @@ def table_rows(snapshot: Path, table: str, sport=None, team_name=None, status=No
     if order not in ("asc", "desc"):
         raise ValueError("Match order must be asc or desc")
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
-    ordering = f"CAST(start_time AS TIMESTAMPTZ) {order.upper()},match_id" if table == "matches" else "win_rate DESC,team_id"
+    ordering = f"CAST(start_time AS TIMESTAMPTZ) {order.upper()},match_id" if table == "matches" else "win_rate DESC,team_id,sport"
     with duckdb.connect(":memory:") as connection:
         total = connection.execute(f"SELECT COUNT(*) FROM read_parquet(?) {where}", params).fetchone()[0]
         result = connection.execute(f"SELECT * FROM read_parquet(?) {where} ORDER BY {ordering} LIMIT ? OFFSET ?",

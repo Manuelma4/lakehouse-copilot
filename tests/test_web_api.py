@@ -3,6 +3,8 @@ import json
 import shutil
 from datetime import datetime, timedelta
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
 
@@ -30,6 +32,38 @@ def test_web_queries_have_correct_scope_counts_and_parameterized_filters(tmp_pat
         assert client.get("/matches?limit=1001").status_code == 422
         assert client.get("/matches?sport=hockey").status_code == 422
         assert client.get("/quality").json()["incidents"]
+
+
+def test_team_pages_preserve_filtered_total_and_order(tmp_path):
+    agent = Copilot(default_fixture(), tmp_path)
+    with TestClient(create_app(agent)) as client:
+        all_football = client.get("/teams?sport=football").json()
+        first = client.get("/teams?sport=football&limit=3").json()
+        second = client.get("/teams?sport=football&limit=3&offset=3").json()
+        end = client.get("/teams?sport=football&limit=3&offset=8").json()
+        assert first["rows"] == all_football["rows"][:3]
+        assert second["rows"] == all_football["rows"][3:6]
+        assert end["rows"] == []
+        assert first["total"] == second["total"] == end["total"] == all_football["total"] == 8
+        assert second["limit"] == 3 and second["offset"] == 3
+        assert client.get("/teams?limit=1001").status_code == 422
+        assert client.get("/teams?offset=-1").status_code == 422
+
+
+def test_team_order_breaks_cross_sport_ties(tmp_path):
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    pq.write_table(pa.table({
+        "sport": ["valorant", "football"],
+        "team_id": ["same", "same"],
+        "win_rate": [0.5, 0.5],
+    }), gold / "team_stats.parquet")
+
+    first, total = analytics.table_rows(tmp_path, "team_stats", limit=1)
+    second, _ = analytics.table_rows(tmp_path, "team_stats", limit=1, offset=1)
+
+    assert total == 2
+    assert [first[0]["sport"], second[0]["sport"]] == ["football", "valorant"]
 
 
 def test_public_export_is_complete_and_refuses_api_data(tmp_path):

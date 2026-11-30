@@ -333,10 +333,11 @@ def create_app(copilot=None, research=None, live=None):
 
     @router.get("/teams")
     def teams(sport: Literal["football", "valorant"] | None = None,
-              team_name: str | None = Query(None, max_length=100)):
+              team_name: str | None = Query(None, max_length=100),
+              limit: int = Query(1000, ge=1, le=1000), offset: int = Query(0, ge=0, le=1_000_000)):
         agent = app.state.copilot
-        rows, total = table_rows(agent.snapshot, "team_stats", sport, team_name)
-        return envelope(agent, rows, total=total)
+        rows, total = table_rows(agent.snapshot, "team_stats", sport, team_name, limit=limit, offset=offset)
+        return envelope(agent, rows, total=total, limit=limit, offset=offset)
 
     @router.get("/predictions")
     def predictions(sport: Literal["football", "valorant"] | None = None):

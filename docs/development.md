@@ -59,6 +59,14 @@ reports `ollama_status: "not_checked"`. The OpenFootball endpoint reports
 These checks cover the Python API's loaded packages. The [static preview](#preview-the-static-web-build)
 has its own exported assets.
 
+The teams endpoint supports `limit` from 1 to 1,000 and `offset` from 0 to
+1,000,000. The same sport or team-name filter applies to `total` and to each
+page. Rows are ordered by descending win rate, then by team ID and sport.
+
+```bash
+curl --fail --silent --show-error 'http://127.0.0.1:8000/api/teams?sport=football&limit=3&offset=3'
+```
+
 ## Generation and retrieval
 
 ```bash
