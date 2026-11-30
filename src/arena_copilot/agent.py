@@ -362,10 +362,20 @@ class Copilot:
 
     def model_digest(self):
         try:
-            models = httpx.get(self.base_url.rstrip("/") + "/api/tags", timeout=2).json()["models"]
-            return next((m["digest"] for m in models if m["name"] == self.model), None)
-        except (httpx.HTTPError, ValueError, KeyError):
+            response = httpx.get(self.base_url.rstrip("/") + "/api/tags", timeout=2)
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError):
             return None
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            return None
+        for model in models:
+            if isinstance(model, dict) and model.get("name") == self.model:
+                digest = model.get("digest")
+                if isinstance(digest, str) and digest:
+                    return digest
+        return None
 
     def feedback(self, trace_id: str, rating: int, comment=""):
         if rating not in (-1, 1) or len(comment) > 1000:

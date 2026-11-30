@@ -1,5 +1,6 @@
 import json
 
+import httpx
 import pytest
 
 from arena_copilot.agent import Copilot, tool_excerpt
@@ -112,3 +113,23 @@ def test_generative_match_context_is_preselected_before_model_planning(tmp_path,
     unknown = agent.ask("Describe pre-match form for synthetic:football:999999", mode="ollama")
     assert unknown["abstained"] and unknown["metrics"]["generated_tokens"] == 0 and len(calls) == 1
     agent.close()
+
+
+@pytest.mark.parametrize(("status", "payload", "expected"), [
+    (200, {"models": None}, None),
+    (200, {"models": [None, {"name": "local:latest", "digest": 42}]}, None),
+    (503, {"models": [{"name": "local:latest", "digest": "stale"}]}, None),
+    (200, {"models": [None, {"name": "local:latest", "digest": "sha256:example"}]}, "sha256:example"),
+])
+def test_model_digest_is_optional_metadata(tmp_path, monkeypatch, status, payload, expected):
+    def tags(url, timeout):
+        assert url.endswith("/api/tags")
+        return httpx.Response(status, json=payload, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", tags)
+    agent = Copilot(default_fixture(), tmp_path)
+    agent.model = "local:latest"
+    try:
+        assert agent.model_digest() == expected
+    finally:
+        agent.close()
