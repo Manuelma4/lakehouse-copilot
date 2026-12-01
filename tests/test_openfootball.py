@@ -268,3 +268,19 @@ def test_research_export_preserves_the_previous_asset_on_write_error(tmp_path, m
     assert list(tmp_path.iterdir()) == [output]
     assert openfootball.write_public_research(None, output) == {"verified": True}
     assert output.read_bytes() == b'{"verified":true}\n'
+
+
+@pytest.mark.parametrize("spelling", ["compact", "week"])
+def test_source_date_filters_normalize_accepted_iso_spellings(package, spelling):
+    from datetime import date
+
+    research = OpenFootballResearch(package)
+    day = research.payload["matches"][0]["source_date"]
+    normal = research.matches(date_from=day, date_to=day)
+    assert normal["total"] > 0
+    if spelling == "compact":
+        alternative = day.replace("-", "")
+    else:
+        year, week, weekday = date.fromisoformat(day).isocalendar()
+        alternative = f"{year}-W{week:02d}-{weekday}"
+    assert research.matches(date_from=alternative, date_to=alternative) == normal

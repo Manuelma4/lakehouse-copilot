@@ -570,7 +570,9 @@ class OpenFootballResearch:
                 date_from=None, date_to=None, order="desc", limit=25, offset=0):
         if order not in ("asc", "desc"):
             raise ResearchError("Invalid source-date order")
-        if date_from and date_to and date.fromisoformat(str(date_from)) > date.fromisoformat(str(date_to)):
+        start = date.fromisoformat(str(date_from)) if date_from else None
+        end = date.fromisoformat(str(date_to)) if date_to else None
+        if start is not None and end is not None and start > end:
             raise ResearchError("Source date range is reversed")
         clauses, values = [], []
         for field, value in (("edition_id", edition_id), ("result_status", result_status)):
@@ -592,11 +594,10 @@ class OpenFootballResearch:
             clauses.append("contains(lower(team_a || ' ' || team_b || ' ' || competition || ' ' || season || ' ' || "
                            f"coalesce(round, '') || ' ' || {group} || ' ' || match_id), lower(?))")
             values.append(search)
-        for operator, day in ((">=", date_from), ("<=", date_to)):
-            if day:
-                date.fromisoformat(str(day))
+        for operator, day in ((">=", start), ("<=", end)):
+            if day is not None:
                 clauses.append(f"source_date {operator} ?")
-                values.append(str(day))
+                values.append(day.isoformat())
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with duckdb.connect(":memory:") as db:
             db.register("verified_matches", self.table)
