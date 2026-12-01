@@ -17,6 +17,8 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .public_assets import write_public_asset
+
 VERSION = "openfootball-research-1.0"
 VERSION_V2 = "openfootball-research-2.0"
 SUPPORTED_VERSIONS = (VERSION, VERSION_V2)
@@ -624,7 +626,6 @@ class OpenFootballResearch:
 
 def write_public_research(root, output):
     research = OpenFootballResearch(root)
-    output = Path(output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(canonical(research.snapshot()) + "\n", encoding="utf-8", newline="\n")
-    return research.snapshot()
+    payload = research.snapshot()
+    write_public_asset(output, canonical(payload) + "\n")
+    return payload

@@ -235,3 +235,36 @@ def test_resealed_invalid_poll_evidence_is_rejected(package, kind):
     seal(package)
     with pytest.raises(ResearchError, match="Quarantine|304|backwards"):
         validate_research(package)
+
+
+def test_research_export_preserves_the_previous_asset_on_write_error(tmp_path, monkeypatch):
+    from pathlib import Path
+    from arena_copilot import openfootball
+
+    class Research:
+        def __init__(self, _root):
+            self.calls = 0
+
+        def snapshot(self):
+            self.calls += 1
+            assert self.calls == 1
+            return {"verified": True}
+
+    output = tmp_path / "open-football.json"
+    output.write_bytes(b'{"previous":true}\n')
+    monkeypatch.setattr(openfootball, "OpenFootballResearch", Research)
+    write_text = Path.write_text
+
+    def interrupted(path, content, **kwargs):
+        write_text(path, content[:8], **kwargs)
+        raise OSError("incomplete export")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", interrupted)
+        with pytest.raises(OSError, match="incomplete export"):
+            openfootball.write_public_research(None, output)
+
+    assert output.read_bytes() == b'{"previous":true}\n'
+    assert list(tmp_path.iterdir()) == [output]
+    assert openfootball.write_public_research(None, output) == {"verified": True}
+    assert output.read_bytes() == b'{"verified":true}\n'
