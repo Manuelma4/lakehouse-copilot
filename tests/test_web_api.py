@@ -2,6 +2,7 @@ import hashlib
 import json
 import shutil
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -189,3 +190,26 @@ def test_graph_checkpoint_survives_new_agent_instance(tmp_path):
     assert state.values["question"] == "Show VALORANT team win rates"
     assert state.values["answer"] == response["answer"] and not state.next
     restarted.close()
+
+
+def test_public_export_preserves_the_asset_after_a_partial_write(tmp_path, monkeypatch):
+    output = tmp_path / "snapshot.json"
+    previous = b'{"previous":true}\n'
+    output.write_bytes(previous)
+    monkeypatch.setattr(analytics, "public_snapshot", lambda agent: {"verified": True})
+    write_text = Path.write_text
+
+    def interrupted(path, content, **kwargs):
+        write_text(path, content[:8], **kwargs)
+        raise OSError("incomplete export")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", interrupted)
+        with pytest.raises(OSError, match="incomplete export"):
+            analytics.write_public_snapshot(None, output)
+
+    assert output.read_bytes() == previous
+    assert list(tmp_path.iterdir()) == [output]
+    assert analytics.write_public_snapshot(None, output) == {"verified": True}
+    assert output.read_bytes() == b'{"verified": true}\n'
+    assert list(tmp_path.iterdir()) == [output]

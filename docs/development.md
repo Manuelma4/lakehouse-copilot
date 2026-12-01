@@ -160,6 +160,7 @@ Omit `--output` to regenerate `web/public/snapshot.json`. The public export
 accepts original synthetic snapshots only. Keep fetched provider data private.
 The exporter rejects packages above 5,000 canonical matches, 5,000 team rows,
 1,000 competitions or 50,000 observation history rows before writing the asset.
+The existing asset stays in place until the new JSON is fully written.
 The static site uses the same observed competition and point-in-time match
 semantics as the API.
 
