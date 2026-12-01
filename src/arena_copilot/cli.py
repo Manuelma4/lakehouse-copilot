@@ -67,13 +67,15 @@ def main(argv: list[str] | None = None):
         uvicorn.run("arena_copilot.api:app", host="127.0.0.1", port=8000)
     else:
         agent = Copilot(args.snapshot, args.state)
-        if args.command == "index":
-            agent.retriever.build_vectors(agent.base_url, os.environ.get(
-                "OLLAMA_EMBED_MODEL", "nomic-embed-text:137m-v1.5-fp16"))
-            print("Local 768-dimensional document embeddings verified and saved.")
-        else:
-            print(json.dumps(agent.ask(args.question, args.mode, retrieval=args.retrieval), indent=2))
-        agent.close()
+        try:
+            if args.command == "index":
+                agent.retriever.build_vectors(agent.base_url, os.environ.get(
+                    "OLLAMA_EMBED_MODEL", "nomic-embed-text:137m-v1.5-fp16"))
+                print("Local 768-dimensional document embeddings verified and saved.")
+            else:
+                print(json.dumps(agent.ask(args.question, args.mode, retrieval=args.retrieval), indent=2))
+        finally:
+            agent.close()
 
 
 if __name__ == "__main__":
