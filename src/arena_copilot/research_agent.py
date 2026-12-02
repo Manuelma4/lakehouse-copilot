@@ -12,11 +12,10 @@ import uuid
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
-from .agent import DEADLINE, model_slot, tool_excerpt
+from .agent import DEADLINE, compile_checkpointed_graph, model_slot, tool_excerpt
 from .observability import traced
 
 PROMPT_VERSION = "arena-research-0.5.0"
@@ -127,8 +126,7 @@ class ResearchCopilot:
         graph.add_edge(START, "gather")
         graph.add_edge("gather", "answer")
         graph.add_edge("answer", END)
-        self.checkpoint_connection = sqlite3.connect(self.state / "checkpoints.db", check_same_thread=False, timeout=30)
-        self.graph = graph.compile(checkpointer=SqliteSaver(self.checkpoint_connection))
+        self.checkpoint_connection, self.graph = compile_checkpointed_graph(graph, self.state / "checkpoints.db")
 
     @traced("arena.research.gather")
     def _gather(self, state):

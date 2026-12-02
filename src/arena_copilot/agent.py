@@ -123,6 +123,16 @@ class State(TypedDict, total=False):
     retrieval: str
 
 
+def compile_checkpointed_graph(graph, path):
+    connection = sqlite3.connect(path, check_same_thread=False, timeout=30)
+    try:
+        workflow = graph.compile(checkpointer=SqliteSaver(connection))
+    except BaseException:
+        connection.close()
+        raise
+    return connection, workflow
+
+
 class Copilot:
     def __init__(self, snapshot: Path, state: Path):
         self.snapshot, self.state = Path(snapshot), Path(state)
@@ -151,8 +161,7 @@ class Copilot:
         graph.add_edge(START, "retrieve")
         graph.add_edge("retrieve", "answer")
         graph.add_edge("answer", END)
-        self.checkpoint_connection = sqlite3.connect(self.state / "checkpoints.db", check_same_thread=False, timeout=30)
-        self.graph = graph.compile(checkpointer=SqliteSaver(self.checkpoint_connection))
+        self.checkpoint_connection, self.graph = compile_checkpointed_graph(graph, self.state / "checkpoints.db")
 
     @traced("arena.retrieve")
     def _retrieve(self, state):
