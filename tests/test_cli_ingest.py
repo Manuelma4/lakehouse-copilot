@@ -92,3 +92,38 @@ def test_rejects_state_paths_that_write_inside_the_source(tmp_path, monkeypatch,
     assert error.value.code == 2
     assert "outside the source snapshot" in capsys.readouterr().err
     assert sorted(source.rglob("*")) == before
+
+
+@pytest.mark.parametrize("stage", ["write", "replace"])
+def test_activation_failure_keeps_the_previous_import_and_removes_the_new_copy(tmp_path, monkeypatch, stage):
+    state = tmp_path / "state"
+    args = ["--state", str(state), "ingest", str(default_fixture())]
+    cli.main(args)
+    active = state / "ACTIVE"
+    previous = active.read_bytes()
+    valid_copy = Path(previous.decode("utf-8"))
+    replace = Path.replace
+
+    def fail_activation(path, target):
+        if target == active:
+            raise OSError("activation failed")
+        return replace(path, target)
+
+    write = Path.write_text
+
+    def fail_pointer_write(path, *args, **kwargs):
+        if path.name == "pointer":
+            raise OSError("activation failed")
+        return write(path, *args, **kwargs)
+
+    if stage == "write":
+        monkeypatch.setattr(Path, "write_text", fail_pointer_write)
+    else:
+        monkeypatch.setattr(Path, "replace", fail_activation)
+    with pytest.raises(OSError, match="activation failed"):
+        cli.main(args)
+
+    assert active.read_bytes() == previous
+    validate_snapshot(valid_copy)
+    assert set((state / "snapshots").iterdir()) == {valid_copy}
+    assert set(state.iterdir()) == {active, state / "snapshots"}

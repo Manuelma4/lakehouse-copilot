@@ -50,15 +50,24 @@ def main(argv: list[str] | None = None):
             parser.error("State directory and its snapshots directory must be outside the source snapshot")
         destination = snapshots / uuid.uuid4().hex
         snapshots.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=snapshots, prefix=".import-") as temporary:
-            incoming = Path(temporary) / "snapshot"
+        with (
+            TemporaryDirectory(dir=snapshots, prefix=".import-") as staged_copy,
+            TemporaryDirectory(dir=args.state, prefix=".active-") as staged_activation,
+        ):
+            incoming = Path(staged_copy) / "snapshot"
             shutil.copytree(args.source, incoming)
             validate_snapshot(incoming)
-            incoming.rename(destination)
-        with TemporaryDirectory(dir=args.state, prefix=".active-") as temporary:
-            pointer = Path(temporary) / "pointer"
+            pointer = Path(staged_activation) / "pointer"
             pointer.write_text(str(destination.resolve()), encoding="utf-8")
-            pointer.replace(args.state / "ACTIVE")
+            incoming.rename(destination)
+            try:
+                pointer.replace(args.state / "ACTIVE")
+            except OSError as error:
+                try:
+                    shutil.rmtree(destination)
+                except OSError as cleanup_error:
+                    error.add_note(f"Could not remove the inactive snapshot {destination}: {cleanup_error}")
+                raise
         print(f"Validated local copy: {destination.resolve()}\nSet ARENA_SNAPSHOT to this path to serve it.")
     elif args.command == "serve":
         import uvicorn
