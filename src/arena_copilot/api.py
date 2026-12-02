@@ -1,6 +1,6 @@
 import os
 from datetime import date
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -77,27 +77,23 @@ def create_app(copilot=None, research=None, live=None):
     live_registry = live or LiveRegistry(Path(os.environ.get("ARENA_LIVE_WORKSPACE", "data/live")))
     @asynccontextmanager
     async def lifespan(app):
-        load_dotenv()
-        app.state.copilot = copilot or Copilot(Path(os.environ.get("ARENA_SNAPSHOT") or default_fixture()),
-                                             Path(os.environ.get("ARENA_STATE", "data/copilot")))
-        app.state.research_copilot = None
-        app.state.live_copilot = None
-        try:
+        with ExitStack() as resources:
+            resources.callback(live_registry.close)
+            load_dotenv()
+            app.state.copilot = copilot or Copilot(Path(os.environ.get("ARENA_SNAPSHOT") or default_fixture()),
+                                                 Path(os.environ.get("ARENA_STATE", "data/copilot")))
+            resources.callback(app.state.copilot.close)
             app.state.live_copilot = LiveCopilot(live_registry, app.state.copilot,
                                                app.state.copilot.state / "live")
+            resources.callback(app.state.live_copilot.close)
             research_path = Path(os.environ.get("ARENA_OPEN_FOOTBALL") or default_research())
             app.state.openfootball = research or (OpenFootballResearch(research_path) if research_path.exists() else None)
+            app.state.research_copilot = None
             if app.state.openfootball is not None:
                 app.state.research_copilot = ResearchCopilot(app.state.openfootball, app.state.copilot,
                                                             app.state.copilot.state / "research")
+                resources.callback(app.state.research_copilot.close)
             yield
-        finally:
-            if app.state.live_copilot is not None:
-                app.state.live_copilot.close()
-            live_registry.close()
-            if app.state.research_copilot is not None:
-                app.state.research_copilot.close()
-            app.state.copilot.close()
 
     app = FastAPI(title="Arena Copilot", version=__version__, lifespan=lifespan)
     router = APIRouter()
