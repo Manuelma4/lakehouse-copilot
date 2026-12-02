@@ -97,8 +97,10 @@ provider snapshots and state in ignored local directories.
 arena-copilot --state data/private-import ingest data/input/producer-snapshot
 ```
 
-The [contract](../CONTRACT.md) validates paths, checksums, schemas, distributions
-and temporal cutoffs. Ingest validates the source, copies it into the state
+Copilot checks the [snapshot contract](../CONTRACT.md), including paths, checksums,
+schemas, distributions and temporal cutoffs. Markdown documents directly under
+`docs/` must contain text and use UTF-8 so the evidence index can read them.
+Ingest validates the source, copies it into the state
 directory and validates the copy in a temporary location. Keep the state directory
 and its `snapshots/` subdirectory outside the source package, including when
 using symbolic links or alternate casing on a case-insensitive filesystem. A

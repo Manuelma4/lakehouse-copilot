@@ -88,8 +88,18 @@ def validate_snapshot(root: Path) -> dict:
             total += item.stat().st_size
             if total > 512_000_000:
                 raise SnapshotError("Snapshot exceeds the local-demo size limit")
-            if hashlib.sha256(item.read_bytes()).hexdigest() != expected:
+            contents = item.read_bytes()
+            if hashlib.sha256(contents).hexdigest() != expected:
                 raise SnapshotError(f"Checksum mismatch: {name}")
+            if pure.parent == PurePosixPath("docs") and pure.suffix == ".md":
+                try:
+                    document = contents.decode("utf-8")
+                except UnicodeDecodeError as error:
+                    raise SnapshotError(f"Unusable snapshot document: {name}") from error
+                if not document or document.isspace():
+                    raise SnapshotError(f"Unusable snapshot document: {name}")
+                del document
+            del contents
         team_fields = ("team_a_id", "team_a", "team_b_id", "team_b")
         match_fields = ["match_id", "sport", "competition", *team_fields, "status", "start_time",
                         "observed_at", "completed_at", "score_a", "score_b", "best_of"]

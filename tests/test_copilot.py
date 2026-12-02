@@ -727,3 +727,27 @@ def test_snapshot_requires_usable_competition_metadata(tmp_path, case):
     else:
         with pytest.raises(SnapshotError):
             validate_snapshot(root)
+
+
+@pytest.mark.parametrize(("body", "valid"), [
+    (b"", False),
+    (b" \n\t", False),
+    (b"Heading\n\xff", False),
+    ("Evidence\nÉquipe\n".encode("utf-8"), True),
+])
+def test_snapshot_documents_can_be_read_by_retrieval(tmp_path, body, valid):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    document = next((root / "docs").glob("*.md"))
+    document.write_bytes(body)
+    name = document.relative_to(root).as_posix()
+    manifest["files"][name] = hashlib.sha256(body).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    if valid:
+        assert validate_snapshot(root)["files"][name] == manifest["files"][name]
+    else:
+        with pytest.raises(SnapshotError, match="Unusable snapshot document"):
+            validate_snapshot(root)
