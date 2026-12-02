@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -29,7 +30,7 @@ class Retriever:
             body = path.read_text(encoding="utf-8")
             self.documents.append(dict(id=f"docs/{path.name}", title=body.splitlines()[0].lstrip("# "), text=body))
         self.database = self.state / "retrieval.db"
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS documents USING fts5(id UNINDEXED,title,text)")
             db.execute("DELETE FROM documents")
             db.executemany("INSERT INTO documents VALUES (?,?,?)",
@@ -51,7 +52,7 @@ class Retriever:
         if not words:
             return []
         expression = " OR ".join('"' + w + '"' for w in words)
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db:
             lexical = db.execute("SELECT id FROM documents WHERE documents MATCH ? ORDER BY bm25(documents) LIMIT 20",
                                  (expression,)).fetchall()
         rankings = [[r[0] for r in lexical]]

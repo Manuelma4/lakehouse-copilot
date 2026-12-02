@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TypedDict
@@ -148,7 +148,7 @@ class Copilot:
         self._model_digest = None
         self.observability = Observability()
         self.trace_db = self.state / "traces.db"
-        with sqlite3.connect(self.trace_db) as db:
+        with closing(sqlite3.connect(self.trace_db)) as db, db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS traces(trace_id TEXT PRIMARY KEY, dataset_version TEXT,
               question TEXT, response TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -361,7 +361,7 @@ class Copilot:
             metrics=dict(latency_seconds=time.perf_counter() - start, generated_tokens=result["tokens"],
                          tool_calls=result["calls"]),
             grounding="Source references validated; semantic factual support requires evaluation")
-        with sqlite3.connect(self.trace_db) as db:
+        with closing(sqlite3.connect(self.trace_db)) as db, db:
             db.execute("INSERT INTO traces(trace_id,dataset_version,question,response) VALUES (?,?,?,?)",
                        (trace_id, self.manifest["dataset_version"], question, json.dumps(response)))
         return response
@@ -389,7 +389,7 @@ class Copilot:
     def feedback(self, trace_id: str, rating: int, comment=""):
         if rating not in (-1, 1) or len(comment) > 1000:
             raise ValueError("Invalid feedback")
-        with sqlite3.connect(self.trace_db) as db:
+        with closing(sqlite3.connect(self.trace_db)) as db, db:
             if not db.execute("SELECT 1 FROM traces WHERE trace_id=?", (trace_id,)).fetchone():
                 raise ValueError("Unknown trace ID")
             db.execute("INSERT INTO feedback(trace_id,rating,comment) VALUES (?,?,?)", (trace_id, rating, comment))
