@@ -28,7 +28,9 @@ class Retriever:
         self.documents = []
         for path in sorted((self.snapshot / "docs").glob("*.md")):
             body = path.read_text(encoding="utf-8")
-            self.documents.append(dict(id=f"docs/{path.name}", title=body.splitlines()[0].lstrip("# "), text=body))
+            first_line = next((line for line in body.splitlines() if line.strip()), "").lstrip()
+            title = first_line.lstrip("#").strip() or path.stem
+            self.documents.append(dict(id=f"docs/{path.name}", title=title, text=body))
         self.database = self.state / "retrieval.db"
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS documents USING fts5(id UNINDEXED,title,text)")
