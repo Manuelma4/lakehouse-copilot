@@ -31,7 +31,7 @@ with TemporaryDirectory(prefix="arena-retrieval-") as directory, closing(
     vectors, queries = None, None
     if args.hybrid:
         retriever.build_vectors(agent.base_url, agent.embed_model)
-        vectors = np.load(retriever.state / "vectors.npy", allow_pickle=False)
+        vectors = retriever.load_vectors(agent.embed_model)
         queries = embed([case["question"] for case in documents], agent.base_url, agent.embed_model, query=True)
     records = []
     for index, case in enumerate(documents):

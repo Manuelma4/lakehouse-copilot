@@ -5,6 +5,8 @@ import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile
 
 import httpx
 import numpy as np
@@ -42,10 +44,36 @@ class Retriever:
 
     def build_vectors(self, base_url: str, model: str):
         vectors = embed([d["text"] for d in self.documents], base_url, model)
-        np.save(self.state / "vectors.npy", vectors, allow_pickle=False)
-        (self.state / "vectors.json").write_text(json.dumps(dict(
-            ids=[d["id"] for d in self.documents], model=model,
-            fingerprint=self.fingerprint())), encoding="utf-8")
+        metadata = dict(ids=[d["id"] for d in self.documents], model=model, fingerprint=self.fingerprint())
+        destination = self.state / "vectors.npz"
+        with TemporaryDirectory(dir=self.state, prefix=".vector-index-") as directory:
+            staged = Path(directory) / destination.name
+            np.savez(staged, metadata=np.array(json.dumps(metadata)), vectors=vectors)
+            staged.replace(destination)
+
+    def load_vectors(self, model: str) -> np.ndarray:
+        bundle, meta_path = self.state / "vectors.npz", self.state / "vectors.json"
+        if not bundle.exists() and not meta_path.exists():
+            raise ValueError("Build embeddings with arena-copilot index before hybrid retrieval")
+        message = "Rebuild the local embedding index with arena-copilot index"
+        try:
+            if bundle.exists():
+                with np.load(bundle, allow_pickle=False) as archive:
+                    meta = json.loads(archive["metadata"].item())
+                    vectors = archive["vectors"]
+            else:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                with (self.state / "vectors.npy").open("rb") as matrix:
+                    vectors = np.load(matrix, allow_pickle=False)
+        except (OSError, EOFError, ValueError, TypeError, KeyError, BadZipFile) as error:
+            raise ValueError(message) from error
+        ids = [document["id"] for document in self.documents]
+        if (not isinstance(meta, dict) or meta.get("ids") != ids
+                or meta.get("fingerprint") != self.fingerprint() or meta.get("model") != model
+                or not isinstance(vectors, np.ndarray) or vectors.shape != (len(ids), 768)
+                or vectors.dtype != np.float32 or not np.isfinite(vectors).all()):
+            raise ValueError(message)
+        return vectors
 
     def fingerprint(self):
         import hashlib
@@ -63,22 +91,8 @@ class Retriever:
             ).fetchall()
         rankings = [[r[0] for r in lexical]]
         if base_url and model:
-            meta_path = self.state / "vectors.json"
-            if not meta_path.exists():
-                raise ValueError("Build embeddings with arena-copilot index before hybrid retrieval")
             ids = [document["id"] for document in self.documents]
-            message = "Rebuild the local embedding index with arena-copilot index"
-            try:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                with (self.state / "vectors.npy").open("rb") as matrix:
-                    vectors = np.load(matrix, allow_pickle=False)
-            except (OSError, EOFError, ValueError) as error:
-                raise ValueError(message) from error
-            if (not isinstance(meta, dict) or meta.get("ids") != ids
-                    or meta.get("fingerprint") != self.fingerprint() or meta.get("model") != model
-                    or not isinstance(vectors, np.ndarray) or vectors.shape != (len(ids), 768)
-                    or vectors.dtype != np.float32 or not np.isfinite(vectors).all()):
-                raise ValueError(message)
+            vectors = self.load_vectors(model)
             query = embed([question], base_url, model, query=True, timeout=timeout)[0]
             rankings.append([ids[i] for i in np.argsort(-(vectors @ query))[:20]])
         scores = {}

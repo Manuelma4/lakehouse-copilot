@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -6,7 +7,7 @@ import pytest
 from arena_copilot.retrieval import Retriever
 
 
-def sample_vector_index(tmp_path, monkeypatch):
+def sample_vector_index(tmp_path, monkeypatch, *, legacy=False):
     docs = tmp_path / "snapshot" / "docs"
     docs.mkdir(parents=True)
     (docs / "notes.md").write_text("# Team notes\nSynthetic evidence.\n", encoding="utf-8")
@@ -18,13 +19,19 @@ def sample_vector_index(tmp_path, monkeypatch):
         return np.full((len(texts), 768), 1 / np.sqrt(768), dtype=np.float32)
 
     monkeypatch.setattr("arena_copilot.retrieval.embed", embed)
-    index.build_vectors("offline", "example-model")
+    if legacy:
+        vectors = embed(["Synthetic evidence"])
+        np.save(index.state / "vectors.npy", vectors, allow_pickle=False)
+        metadata = dict(ids=["docs/notes.md"], fingerprint=index.fingerprint(), model="example-model")
+        (index.state / "vectors.json").write_text(json.dumps(metadata), encoding="utf-8")
+    else:
+        index.build_vectors("offline", "example-model")
     return index, calls
 
 
 @pytest.mark.parametrize("damage", ["wrong document", "wrong shape", "nonfinite", "missing matrix", "invalid metadata"])
 def test_hybrid_search_rejects_damaged_index_before_query_embedding(tmp_path, monkeypatch, damage):
-    index, calls = sample_vector_index(tmp_path, monkeypatch)
+    index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=True)
     meta_path = index.state / "vectors.json"
     values_path = index.state / "vectors.npy"
     if damage == "wrong document":
@@ -47,10 +54,41 @@ def test_hybrid_search_rejects_damaged_index_before_query_embedding(tmp_path, mo
     assert index.search("synthetic")[0]["id"] == "docs/notes.md"
 
 
-def test_hybrid_search_keeps_valid_saved_indexes(tmp_path, monkeypatch):
-    index, calls = sample_vector_index(tmp_path, monkeypatch)
+@pytest.mark.parametrize("legacy", [False, True])
+def test_hybrid_search_keeps_valid_saved_indexes(tmp_path, monkeypatch, legacy):
+    index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=legacy)
 
     rows = index.search("synthetic", base_url="offline", model="example-model")
 
     assert [row["id"] for row in rows] == ["docs/notes.md"]
     assert calls == [False, True]
+
+
+
+def test_failed_embedding_rebuild_keeps_previous_index(tmp_path, monkeypatch):
+    index, calls = sample_vector_index(tmp_path, monkeypatch)
+    previous = {path.name: path.read_bytes() for path in index.state.glob("vectors*")}
+
+    def fail_archive(path, *args, **entries):
+        Path(path).write_bytes(b"partial artifact")
+        raise OSError("the index could not be written")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(np, "save", fail_archive)
+        patch.setattr(np, "savez", fail_archive)
+        with pytest.raises(OSError, match="could not be written"):
+            index.build_vectors("offline", "second-model")
+
+    assert {path.name: path.read_bytes() for path in index.state.glob("vectors*")} == previous
+    assert index.search("synthetic", base_url="offline", model="example-model")[0]["id"] == "docs/notes.md"
+    assert not list(index.state.glob(".vector-index-*"))
+
+
+def test_corrupt_embedding_bundle_is_rejected_before_query_embed(tmp_path, monkeypatch):
+    index, calls = sample_vector_index(tmp_path, monkeypatch)
+    (index.state / "vectors.npz").write_bytes(b"invalid index archive")
+
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+
+    assert calls == [False]
