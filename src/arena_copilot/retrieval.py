@@ -62,12 +62,21 @@ class Retriever:
             meta_path = self.state / "vectors.json"
             if not meta_path.exists():
                 raise ValueError("Build embeddings with arena-copilot index before hybrid retrieval")
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            if meta["fingerprint"] != self.fingerprint() or meta["model"] != model:
-                raise ValueError("Embedding index belongs to a different corpus or model")
-            vectors = np.load(self.state / "vectors.npy", allow_pickle=False)
+            ids = [document["id"] for document in self.documents]
+            message = "Rebuild the local embedding index with arena-copilot index"
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                with (self.state / "vectors.npy").open("rb") as matrix:
+                    vectors = np.load(matrix, allow_pickle=False)
+            except (OSError, EOFError, ValueError) as error:
+                raise ValueError(message) from error
+            if (not isinstance(meta, dict) or meta.get("ids") != ids
+                    or meta.get("fingerprint") != self.fingerprint() or meta.get("model") != model
+                    or not isinstance(vectors, np.ndarray) or vectors.shape != (len(ids), 768)
+                    or vectors.dtype != np.float32 or not np.isfinite(vectors).all()):
+                raise ValueError(message)
             query = embed([question], base_url, model, query=True, timeout=timeout)[0]
-            rankings.append([meta["ids"][i] for i in np.argsort(-(vectors @ query))[:20]])
+            rankings.append([ids[i] for i in np.argsort(-(vectors @ query))[:20]])
         scores = {}
         for ranking in rankings:
             for rank, ident in enumerate(ranking, 1):
