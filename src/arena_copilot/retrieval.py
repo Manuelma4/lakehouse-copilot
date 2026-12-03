@@ -32,10 +32,12 @@ class Retriever:
             title = first_line.lstrip("#").strip() or path.stem
             self.documents.append(dict(id=f"docs/{path.name}", title=title, text=body))
         self.database = self.state / "retrieval.db"
+        # The table suffix is a hexadecimal digest of the evidence corpus.
+        self._table = f"documents_{self.fingerprint()}"
         with closing(sqlite3.connect(self.database)) as db, db:
-            db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS documents USING fts5(id UNINDEXED,title,text)")
-            db.execute("DELETE FROM documents")
-            db.executemany("INSERT INTO documents VALUES (?,?,?)",
+            db.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {self._table} USING fts5(id UNINDEXED,title,text)")
+            db.execute(f"DELETE FROM {self._table}")
+            db.executemany(f"INSERT INTO {self._table} VALUES (?,?,?)",
                            [(d["id"], d["title"], d["text"]) for d in self.documents])
 
     def build_vectors(self, base_url: str, model: str):
@@ -55,8 +57,10 @@ class Retriever:
             return []
         expression = " OR ".join('"' + w + '"' for w in words)
         with closing(sqlite3.connect(self.database)) as db:
-            lexical = db.execute("SELECT id FROM documents WHERE documents MATCH ? ORDER BY bm25(documents) LIMIT 20",
-                                 (expression,)).fetchall()
+            lexical = db.execute(
+                f"SELECT id FROM {self._table} WHERE {self._table} MATCH ? ORDER BY bm25({self._table}) LIMIT 20",
+                (expression,),
+            ).fetchall()
         rankings = [[r[0] for r in lexical]]
         if base_url and model:
             meta_path = self.state / "vectors.json"
