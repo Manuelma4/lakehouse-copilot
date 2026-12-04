@@ -46,7 +46,8 @@ class Retriever:
             db.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {self._table} USING fts5(id UNINDEXED,title,text)")
             db.execute(f"DELETE FROM {self._table}")
             db.executemany(f"INSERT INTO {self._table} VALUES (?,?,?)",
-                           [(d["id"], d["title"], d["text"]) for d in self.documents])
+                           [(doc["id"], unicodedata.normalize("NFC", doc["title"]),
+                             unicodedata.normalize("NFC", doc["text"])) for doc in self.documents])
 
     def build_vectors(self, base_url: str, model: str):
         vectors = embed([d["text"] for d in self.documents], base_url, model)

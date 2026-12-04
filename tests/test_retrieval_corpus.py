@@ -30,3 +30,10 @@ def test_lexical_retrieval_accepts_unicode_terms_punctuation_and_decomposed_acce
     for question in ("Café?", "Cafe\u0301", "東京", "cafe"):
         assert index.search(question)[0]["id"] == "docs/notes.md"
     assert index.search("!!!") == []
+
+
+def test_lexical_index_normalizes_evidence_without_changing_source_text(tmp_path):
+    body = '# Notes\nThe Japanese term is カ\u3099ラス.\n'
+    root = write_corpus(tmp_path / 'source', 'notes.md', body)
+    retriever = Retriever(root, tmp_path / 'state')
+    assert retriever.search('ガラス')[0]['text'] == body
