@@ -3,10 +3,13 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Literal
+from typing import Literal, get_args
 
 import duckdb
 from pydantic import BaseModel, ConfigDict, Field
+
+
+MatchStatus = Literal["scheduled", "running", "finished", "cancelled", "postponed"]
 
 
 class Args(BaseModel):
@@ -16,7 +19,7 @@ class Args(BaseModel):
     match_id: str | None = Field(default=None, max_length=120)
     competition_id: str | None = Field(default=None, pattern=r"^(football|valorant)-[0-9a-f]{16}$")
     competition_name: str | None = Field(default=None, max_length=120)
-    status: Literal["scheduled", "running", "finished", "cancelled", "postponed"] | None = None
+    status: MatchStatus | None = None
 
 
 TOOL_NAMES = ("list_matches", "get_team_stats", "get_prediction", "get_incidents", "get_lineage", "get_catalog",
@@ -124,7 +127,7 @@ def ollama_tool_definitions():
             **({"competition_id": {"type": "string"}} if name == "get_competition" else {}),
             **({"sport": {"type": "string", "enum": ["football", "valorant"]},
                 "team_name": {"type": "string"}} if name in ("list_matches", "get_team_stats") else {}),
-            **({"status": {"type": "string", "enum": ["scheduled", "running", "finished"]}} if name == "list_matches" else {}),
+            **({"status": {"type": "string", "enum": list(get_args(MatchStatus))}} if name == "list_matches" else {}),
             **({"competition_name": {"type": "string"}} if name == "list_matches" else {}),
         }, required=["match_id"] if name in ("get_prediction", "get_match_context") else
                     ["competition_id"] if name == "get_competition" else [], additionalProperties=False)))
