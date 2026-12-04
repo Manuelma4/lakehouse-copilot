@@ -22,3 +22,11 @@ def test_retrievers_sharing_state_keep_lexical_evidence_from_their_own_corpus(tm
     assert old_reader.search("arena") == []
     assert new_reader.search("stadium") == []
     assert Retriever(football, state).search("stadium") == old_reader.search("stadium")
+
+
+def test_lexical_retrieval_accepts_unicode_terms_punctuation_and_decomposed_accents(tmp_path):
+    root = write_corpus(tmp_path / "source", "notes.md", "# Notes\nCafé rankings and 東京 teams.\n")
+    index = Retriever(root, tmp_path / "state")
+    for question in ("Café?", "Cafe\u0301", "東京", "cafe"):
+        assert index.search(question)[0]["id"] == "docs/notes.md"
+    assert index.search("!!!") == []

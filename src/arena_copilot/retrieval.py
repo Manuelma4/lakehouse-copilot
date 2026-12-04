@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+import unicodedata
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -80,7 +81,7 @@ class Retriever:
         return hashlib.sha256(json.dumps(self.documents, sort_keys=True).encode()).hexdigest()
 
     def search(self, question: str, limit=3, base_url=None, model=None, timeout=120):
-        words = re.findall(r"[A-Za-z0-9]+", question)[:40]
+        words = re.findall(r"[^\W_]+", unicodedata.normalize("NFC", question))[:40]
         if not words:
             return []
         expression = " OR ".join('"' + w + '"' for w in words)
