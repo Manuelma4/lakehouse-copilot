@@ -66,7 +66,10 @@ def validate_snapshot(root: Path) -> dict:
                 or not set(manifest["providers"]) <= {"football-data", "pandascore"})):
             raise SnapshotError("Provider provenance disagrees with data kind")
         files = manifest["files"]
-        if not REQUIRED <= set(files) or not any(x.startswith("docs/") and x.endswith(".md") for x in files):
+        has_evidence = any(
+            PurePosixPath(name).parent == PurePosixPath("docs") and name.endswith(".md") for name in files
+        )
+        if not REQUIRED <= set(files) or not has_evidence:
             raise SnapshotError("Required snapshot payload is missing")
         actual = set()
         for item in root.rglob("*"):

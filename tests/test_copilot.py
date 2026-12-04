@@ -751,3 +751,21 @@ def test_snapshot_documents_can_be_read_by_retrieval(tmp_path, body, valid):
     else:
         with pytest.raises(SnapshotError, match="Unusable snapshot document"):
             validate_snapshot(root)
+
+
+def test_snapshot_needs_at_least_one_document_retrieval_can_index(tmp_path):
+    root = tmp_path / 'snapshot'
+    shutil.copytree(default_fixture(), root)
+    manifest_path = root / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    nested = root / 'docs' / 'nested'
+    nested.mkdir()
+    for document in (root / 'docs').glob('*.md'):
+        checksum = manifest['files'].pop(document.relative_to(root).as_posix())
+        target = nested / document.name
+        document.rename(target)
+        manifest['files'][target.relative_to(root).as_posix()] = checksum
+    manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
+
+    with pytest.raises(SnapshotError, match='Required snapshot payload is missing'):
+        validate_snapshot(root)
