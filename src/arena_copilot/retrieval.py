@@ -21,7 +21,12 @@ def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120)
     vectors = np.asarray(response.json()["embeddings"], dtype=np.float32)
     if vectors.shape != (len(texts), 768) or not np.all(np.isfinite(vectors)):
         raise ValueError("Expected finite 768-dimensional Nomic vectors")
-    return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
+    # Accumulate squared coordinates in float64 to cover the float32 range.
+    directions = vectors.astype(np.float64)
+    lengths = np.linalg.norm(directions, axis=1, keepdims=True)
+    if np.any(lengths == 0):
+        raise ValueError("Expected nonzero Nomic vectors")
+    return (directions / lengths).astype(np.float32)
 
 
 class Retriever:
