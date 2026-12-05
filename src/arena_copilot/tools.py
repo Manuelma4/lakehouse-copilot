@@ -101,7 +101,7 @@ class Tools:
             conditions.append("lower(competition)=lower(?)")
             values.append(args.competition_name)
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
-        order = "start_time DESC,match_id" if table == "matches" else "win_rate DESC,team_id"
+        order = "CAST(start_time AS TIMESTAMPTZ) DESC,match_id" if table == "matches" else "win_rate DESC,team_id"
         with duckdb.connect(":memory:") as db:
             result = db.execute(f"SELECT * FROM read_parquet(?) {where} ORDER BY {order} LIMIT 30", values)
             names = [c[0] for c in result.description]

@@ -133,3 +133,23 @@ def test_model_digest_is_optional_metadata(tmp_path, monkeypatch, status, payloa
         assert agent.model_digest() == expected
     finally:
         agent.close()
+
+
+def test_list_matches_orders_mixed_offsets_by_instant(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    pq.write_table(pa.Table.from_pylist([
+        {"match_id": "early", "start_time": "2026-04-04T12:15:00+02:00", "sport": "football",
+         "competition": "Fixture League"},
+        {"match_id": "later-b", "start_time": "2026-04-04T10:30:00Z", "sport": "football",
+         "competition": "Fixture League"},
+        {"match_id": "later-a", "start_time": "2026-04-04T05:30:00-05:00", "sport": "football",
+         "competition": "Fixture League"},
+    ]), gold / "matches.parquet")
+
+    rows = Tools(tmp_path).call("list_matches", {"sport": "football"})["rows"]
+    assert [row["match_id"] for row in rows] == ["later-a", "later-b", "early"]
+    assert rows[0]["start_time"] == "2026-04-04T05:30:00-05:00"
