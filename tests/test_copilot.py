@@ -787,3 +787,21 @@ def test_snapshot_manifest_cannot_describe_the_same_key_twice(tmp_path, level):
     path.write_text(text, encoding='utf-8')
     with pytest.raises(SnapshotError, match='Duplicate snapshot manifest key'):
         validate_snapshot(root)
+
+
+@pytest.mark.parametrize('bad_length', [None, 0, 10])
+def test_scheduled_matches_have_a_valid_series_length(tmp_path, bad_length):
+    root = tmp_path / 'snapshot'
+    shutil.copytree(default_fixture(), root)
+    path = root / 'gold/matches.parquet'
+    original = pq.read_table(path)
+    matches = original.to_pylist()
+    scheduled = next(row for row in matches if row['status'] == 'scheduled')
+    scheduled['best_of'] = bad_length
+    pq.write_table(pa.Table.from_pylist(matches, schema=original.schema), path)
+    manifest_path = root / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text())
+    manifest['files']['gold/matches.parquet'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
+    with pytest.raises(SnapshotError, match='Invalid canonical match series length'):
+        validate_snapshot(root)

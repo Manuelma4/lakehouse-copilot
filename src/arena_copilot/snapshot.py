@@ -176,6 +176,10 @@ def validate_snapshot(root: Path) -> dict:
                 type(match[field]) is not int or match[field] < 0 for field in ("score_a", "score_b")
             ):
                 raise SnapshotError("Invalid canonical match score")
+            best_of = match["best_of"]
+            valid_series_length = type(best_of) is int and 1 <= best_of <= 9
+            if not valid_series_length and (match["status"] != "finished" or match["sport"] != "valorant"):
+                raise SnapshotError("Invalid canonical match series length")
             start = utc_time(match["start_time"])
             observation = match["observed_at"]
             if not isinstance(observation, str):
@@ -197,8 +201,7 @@ def validate_snapshot(root: Path) -> dict:
                 if not start < completed <= observed:
                     raise SnapshotError("Invalid canonical match completion")
                 if match["sport"] == "valorant":
-                    best_of = match["best_of"]
-                    if type(best_of) is not int or not 1 <= best_of <= 9 or best_of % 2 == 0:
+                    if not valid_series_length or best_of % 2 == 0:
                         raise SnapshotError("Invalid completed VALORANT series score")
                     needed = best_of // 2 + 1
                     score_a, score_b = match["score_a"], match["score_b"]
