@@ -92,3 +92,21 @@ def test_corrupt_embedding_bundle_is_rejected_before_query_embed(tmp_path, monke
         index.search("synthetic", base_url="offline", model="example-model")
 
     assert calls == [False]
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_zero_saved_vector_fails_before_embedding_the_query(tmp_path, monkeypatch, legacy):
+    index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=legacy)
+    empty = np.zeros((1, 768), dtype=np.float32)
+    if legacy:
+        np.save(index.state / 'vectors.npy', empty, allow_pickle=False)
+    else:
+        bundle = index.state / 'vectors.npz'
+        with np.load(bundle, allow_pickle=False) as archive:
+            metadata = archive['metadata']
+        np.savez(bundle, metadata=metadata, vectors=empty)
+
+    with pytest.raises(ValueError, match='Rebuild the local embedding index'):
+        index.search('synthetic', base_url='offline', model='example-model')
+    assert calls == [False]
+    assert index.search('synthetic')[0]['id'] == 'docs/notes.md'
