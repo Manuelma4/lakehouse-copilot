@@ -118,3 +118,25 @@ def test_unknown_context_abstains_with_no_model_and_no_foreign_citation(research
         assert result["abstained"] and not model.requests and not result["citations"]
     finally:
         agent.close()
+
+
+def test_research_trace_skips_digest_after_budget(tmp_path, monkeypatch, research):
+    import time
+
+    from arena_copilot.agent import DEADLINE
+
+    model = ModelDouble()
+    agent = ResearchCopilot(research, model, tmp_path)
+
+    def result(*args, **kwargs):
+        DEADLINE.set(time.monotonic() - 1)
+        return dict(answer="Fixture answer", citation_ids=[], evidence=[], calls=0, tokens=4, abstained=True)
+
+    monkeypatch.setattr(agent.graph, "invoke", result)
+    try:
+        response = agent.ask("Describe the fixture")
+        assert response["answer"] == "Fixture answer"
+        assert response["model_digest"] is None
+        assert DEADLINE.get() is None
+    finally:
+        agent.close()

@@ -348,6 +348,7 @@ class Copilot:
                 if span:
                     span.set_outputs(dict(answer=result["answer"], citations=result["citation_ids"],
                                           tools=result["evidence"], abstained=result["abstained"]))
+            digest = self.model_digest() if mode == "ollama" and remaining() >= 2 else None
         finally:
             DEADLINE.reset(token)
         citations = [dict(id=ident, uri=f"snapshot://{self.manifest['dataset_version']}/{ident}")
@@ -357,7 +358,7 @@ class Copilot:
             snapshot_fingerprint=self.snapshot_fingerprint, prompt_version=PROMPT_VERSION, retrieval=retrieval,
             data_kind=self.manifest["data_kind"], as_of=self.manifest["as_of"], mode=mode,
             model=self.model if mode == "ollama" else None, abstained=result["abstained"],
-            model_digest=self.model_digest() if mode == "ollama" else None,
+            model_digest=digest,
             metrics=dict(latency_seconds=time.perf_counter() - start, generated_tokens=result["tokens"],
                          tool_calls=result["calls"]),
             grounding="Source references validated; semantic factual support requires evaluation")

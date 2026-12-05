@@ -16,7 +16,7 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
-from .agent import DEADLINE, compile_checkpointed_graph, model_slot, tool_excerpt
+from .agent import DEADLINE, compile_checkpointed_graph, model_slot, remaining, tool_excerpt
 from .observability import traced
 
 PROMPT_VERSION = "arena-research-0.5.0"
@@ -248,6 +248,8 @@ class ResearchCopilot:
                                            config={"configurable": {"thread_id": trace_id}})
                 if span:
                     span.set_outputs(result)
+            digest = (self.model_api.model_digest()
+                      if mode == "ollama" and result["tokens"] and remaining() >= 2 else None)
         finally:
             DEADLINE.reset(token)
         dataset = self.research.manifest["dataset_version"]
@@ -257,7 +259,7 @@ class ResearchCopilot:
             contract_version=self.research.manifest["research_version"], data_kind="open_data", provider="openfootball",
             as_of=self.research.manifest["as_of"], prompt_version=PROMPT_VERSION, mode=mode,
             model=self.model_api.model if mode == "ollama" else None,
-            model_digest=self.model_api.model_digest() if mode == "ollama" and result["tokens"] else None,
+            model_digest=digest,
             abstained=result["abstained"], metrics=dict(latency_seconds=time.perf_counter() - start,
                 generated_tokens=result["tokens"], tool_calls=result["calls"]),
             grounding="Source references validated; semantic factual support requires separate evaluation")

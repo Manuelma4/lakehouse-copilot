@@ -153,3 +153,33 @@ def test_list_matches_orders_mixed_offsets_by_instant(tmp_path):
     rows = Tools(tmp_path).call("list_matches", {"sport": "football"})["rows"]
     assert [row["match_id"] for row in rows] == ["later-a", "later-b", "early"]
     assert rows[0]["start_time"] == "2026-04-04T05:30:00-05:00"
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_snapshot_trace_digest_respects_request_budget(tmp_path, monkeypatch, expired):
+    import time
+
+    from arena_copilot.agent import DEADLINE
+
+    agent = Copilot(default_fixture(), tmp_path)
+    digests = []
+
+    def result(*args, **kwargs):
+        if expired:
+            DEADLINE.set(time.monotonic() - 1)
+        return dict(answer="Fixture answer", citation_ids=[], evidence=[], calls=0, tokens=4, abstained=True)
+
+    def digest():
+        digests.append(True)
+        return "fixture-digest"
+
+    monkeypatch.setattr(agent.graph, "invoke", result)
+    monkeypatch.setattr(agent, "model_digest", digest)
+    try:
+        response = agent.ask("Describe the fixture")
+        assert response["answer"] == "Fixture answer"
+        assert response["model_digest"] == (None if expired else "fixture-digest")
+        assert digests == ([] if expired else [True])
+        assert DEADLINE.get() is None
+    finally:
+        agent.close()
