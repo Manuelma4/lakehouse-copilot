@@ -769,3 +769,21 @@ def test_snapshot_needs_at_least_one_document_retrieval_can_index(tmp_path):
 
     with pytest.raises(SnapshotError, match='Required snapshot payload is missing'):
         validate_snapshot(root)
+
+
+@pytest.mark.parametrize('level', ['manifest', 'files'])
+def test_snapshot_manifest_cannot_describe_the_same_key_twice(tmp_path, level):
+    root = tmp_path / 'snapshot'
+    shutil.copytree(default_fixture(), root)
+    path = root / 'manifest.json'
+    manifest = json.loads(path.read_text(encoding='utf-8'))
+    text = json.dumps(manifest)
+    if level == 'manifest':
+        text = '{"schema_version":"2.0",' + text[1:]
+    else:
+        name, checksum = next(iter(manifest['files'].items()))
+        entry = json.dumps({name: checksum})[1:-1]
+        text = text.replace('"files": {', f'"files": {{{entry},', 1)
+    path.write_text(text, encoding='utf-8')
+    with pytest.raises(SnapshotError, match='Duplicate snapshot manifest key'):
+        validate_snapshot(root)

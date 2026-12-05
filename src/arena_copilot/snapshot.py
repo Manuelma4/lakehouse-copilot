@@ -48,13 +48,23 @@ def snapshot_fingerprint(manifest: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def _unique_manifest_keys(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise SnapshotError(f"Duplicate snapshot manifest key: {key}")
+        fields[key] = value
+    return fields
+
+
 def validate_snapshot(root: Path) -> dict:
     try:
         root = Path(root).resolve(strict=True)
         manifest_path = root / "manifest.json"
         if manifest_path.is_symlink() or manifest_path.stat().st_size > 2_000_000:
             raise SnapshotError("Unsafe manifest")
-        manifest = Manifest.model_validate_json(manifest_path.read_text(encoding="utf-8")).model_dump()
+        data = json.loads(manifest_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_manifest_keys)
+        manifest = Manifest.model_validate(data).model_dump()
         if manifest["schema_version"] != "2.0" or manifest["data_kind"] not in ("synthetic", "api"):
             raise SnapshotError("Unsupported snapshot contract or data kind")
         generated = utc_time(manifest["generated_at"])
