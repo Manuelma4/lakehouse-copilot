@@ -267,7 +267,7 @@ class ResearchCopilot:
         return response
 
     def feedback(self, trace_id, rating, comment=""):
-        if rating not in (-1, 1) or len(comment) > 1000:
+        if type(rating) is not int or rating not in (-1, 1) or len(comment) > 1000:
             raise ValueError("Invalid research feedback")
         with closing(sqlite3.connect(self.trace_db)) as db, db:
             if not db.execute("SELECT 1 FROM traces WHERE trace_id=?", (trace_id,)).fetchone():

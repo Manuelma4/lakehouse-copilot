@@ -7,7 +7,7 @@ from typing import Literal
 from dotenv import load_dotenv
 from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .agent import Copilot, ModelBusy, ModelUnavailable, RequestDeadline
 from .analytics import envelope, sports_catalog, table_rows
@@ -30,6 +30,13 @@ class FeedbackRequest(BaseModel):
     trace_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     rating: Literal[-1, 1]
     comment: str = Field(default="", max_length=1000)
+
+    @field_validator("rating", mode="before")
+    @classmethod
+    def integer_rating(cls, value):
+        if type(value) is not int:
+            raise ValueError("Feedback rating must be an integer")
+        return value
 
 
 class ResearchChatRequest(BaseModel):

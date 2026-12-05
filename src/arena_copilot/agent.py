@@ -387,7 +387,7 @@ class Copilot:
         return None
 
     def feedback(self, trace_id: str, rating: int, comment=""):
-        if rating not in (-1, 1) or len(comment) > 1000:
+        if type(rating) is not int or rating not in (-1, 1) or len(comment) > 1000:
             raise ValueError("Invalid feedback")
         with closing(sqlite3.connect(self.trace_db)) as db, db:
             if not db.execute("SELECT 1 FROM traces WHERE trace_id=?", (trace_id,)).fetchone():
