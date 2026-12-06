@@ -16,7 +16,7 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .retrieval import Retriever
+from .retrieval import EmbeddingResponseError, Retriever
 from .observability import Observability, traced
 from .snapshot import snapshot_fingerprint, validate_snapshot
 from .tools import Tools, ollama_tool_definitions
@@ -170,6 +170,8 @@ class Copilot:
             documents = self.retriever.search(state["question"], limit=3,
                 base_url=self.base_url if hybrid else None, model=self.embed_model if hybrid else None,
                 timeout=min(120, remaining()))
+        except EmbeddingResponseError as error:
+            raise ModelUnavailable("Embedding model returned an invalid response") from error
         except httpx.HTTPError as error:
             raise ModelUnavailable("Hybrid retrieval requires the local Nomic embedding model and a built index") from error
         return dict(documents=documents, evidence=[], calls=0, tokens=0)

@@ -13,19 +13,26 @@ import httpx
 import numpy as np
 
 
+class EmbeddingResponseError(ValueError):
+    """The local embedding service returned an unusable payload."""
+
+
 def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120) -> np.ndarray:
     prefix = "search_query: " if query else "search_document: "
     response = httpx.post(base_url.rstrip("/") + "/api/embed", timeout=max(0.1, timeout),
                          json=dict(model=model, input=[prefix + t for t in texts], truncate=False, keep_alive=0))
     response.raise_for_status()
-    vectors = np.asarray(response.json()["embeddings"], dtype=np.float32)
+    try:
+        vectors = np.asarray(response.json()["embeddings"], dtype=np.float32)
+    except (KeyError, TypeError, ValueError, OverflowError) as error:
+        raise EmbeddingResponseError("Expected finite 768-dimensional Nomic vectors") from error
     if vectors.shape != (len(texts), 768) or not np.all(np.isfinite(vectors)):
-        raise ValueError("Expected finite 768-dimensional Nomic vectors")
+        raise EmbeddingResponseError("Expected finite 768-dimensional Nomic vectors")
     # Accumulate squared coordinates in float64 to cover the float32 range.
     directions = vectors.astype(np.float64)
     lengths = np.linalg.norm(directions, axis=1, keepdims=True)
     if np.any(lengths == 0):
-        raise ValueError("Expected nonzero Nomic vectors")
+        raise EmbeddingResponseError("Expected nonzero Nomic vectors")
     return (directions / lengths).astype(np.float32)
 
 
