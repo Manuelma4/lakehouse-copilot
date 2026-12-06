@@ -204,3 +204,17 @@ def test_malformed_chat_reply_is_a_backend_failure(tmp_path, monkeypatch, payloa
         assert result.status_code == 503
         assert "Model returned an invalid chat response" in result.json()["detail"]
         assert client.get("/health").status_code == 200
+
+
+def test_team_stat_ties_use_sport_when_team_ids_are_shared(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    rows = [{"sport": sport, "team_id": "shared-id", "team_name": "Fixture Team", "win_rate": 0.5}
+            for sport in ("valorant", "football")]
+    for physical_order in (rows, list(reversed(rows))):
+        pq.write_table(pa.Table.from_pylist(physical_order), gold / "team_stats.parquet")
+        response = Tools(tmp_path).call("get_team_stats", {})
+        assert [row["sport"] for row in response["rows"]] == ["football", "valorant"]
