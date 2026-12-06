@@ -183,3 +183,24 @@ def test_snapshot_trace_digest_respects_request_budget(tmp_path, monkeypatch, ex
         assert DEADLINE.get() is None
     finally:
         agent.close()
+
+
+@pytest.mark.parametrize("payload", [
+    {"message": None},
+    {"message": {"tool_calls": "invalid"}},
+    {"message": {"tool_calls": [{"function": None}]}},
+    {"message": {"content": "Fixture"}, "eval_count": None},
+])
+def test_malformed_chat_reply_is_a_backend_failure(tmp_path, monkeypatch, payload):
+    from fastapi.testclient import TestClient
+
+    from arena_copilot.api import create_app
+
+    response = httpx.Response(200, json=payload, request=httpx.Request("POST", "http://unused/api/chat"))
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response)
+    agent = Copilot(default_fixture(), tmp_path)
+    with TestClient(create_app(agent), raise_server_exceptions=False) as client:
+        result = client.post("/chat", json={"question": "List football evidence", "mode": "ollama"})
+        assert result.status_code == 503
+        assert "Model returned an invalid chat response" in result.json()["detail"]
+        assert client.get("/health").status_code == 200

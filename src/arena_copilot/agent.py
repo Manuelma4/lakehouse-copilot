@@ -192,11 +192,21 @@ class Copilot:
         try:
             response = httpx.post(self.base_url.rstrip("/") + "/api/chat", json=request, timeout=min(180, remaining()))
             response.raise_for_status()
-            return response.json()
+            result = response.json()
         except httpx.TimeoutException as error:
             raise RequestDeadline("The local model exceeded the request time budget") from error
         except (httpx.HTTPError, ValueError) as error:
             raise ModelUnavailable("Local model unavailable. Start Ollama and run: ollama pull qwen3:4b") from error
+        message = result.get("message") if isinstance(result, dict) else None
+        if not isinstance(message, dict):
+            raise ModelUnavailable("Model returned an invalid chat response")
+        calls = message.get("tool_calls", [])
+        tokens = result.get("eval_count", 0)
+        if (not isinstance(calls, list)
+                or any(not isinstance(call, dict) or not isinstance(call.get("function"), dict) for call in calls)
+                or type(tokens) is not int or tokens < 0):
+            raise ModelUnavailable("Model returned an invalid chat response")
+        return result
 
     @traced("arena.answer")
     def _answer(self, state):
