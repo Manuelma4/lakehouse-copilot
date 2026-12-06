@@ -166,10 +166,13 @@ class Copilot:
     @traced("arena.retrieve")
     def _retrieve(self, state):
         hybrid = state.get("retrieval", "lexical") == "hybrid"
+        time_left = remaining()
+        if hybrid and time_left <= 0:
+            raise RequestDeadline("The request exceeded its total time budget")
         try:
             documents = self.retriever.search(state["question"], limit=3,
                 base_url=self.base_url if hybrid else None, model=self.embed_model if hybrid else None,
-                timeout=min(120, remaining()))
+                timeout=min(120, time_left))
         except EmbeddingResponseError as error:
             raise ModelUnavailable("Embedding model returned an invalid response") from error
         except httpx.HTTPError as error:

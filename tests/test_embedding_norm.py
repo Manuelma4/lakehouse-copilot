@@ -45,3 +45,31 @@ def test_malformed_model_embedding_is_a_backend_failure(tmp_path, monkeypatch, p
         assert result.status_code == 503
         assert "Embedding model returned an invalid response" in result.json()["detail"]
         assert client.get("/health").status_code == 200
+
+
+def test_expired_hybrid_retrieval_returns_timeout_before_requesting_embeddings(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from arena_copilot import agent as coordinator
+    from arena_copilot.api import create_app
+    from arena_copilot.snapshot import default_fixture
+
+    instance = coordinator.Copilot(default_fixture(), tmp_path)
+    original = instance.retriever.search
+    dispatched = []
+
+    def search(*args, **kwargs):
+        dispatched.append(kwargs["base_url"])
+        if kwargs["base_url"] is not None:
+            return []
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(coordinator, "remaining", lambda: 0.0)
+    monkeypatch.setattr(instance.retriever, "search", search)
+    with TestClient(create_app(instance)) as client:
+        request = {"question": "List football evidence", "mode": "evidence"}
+        hybrid = client.post("/chat", json={**request, "retrieval": "hybrid"})
+        assert hybrid.status_code == 504
+        assert dispatched == []
+        assert client.post("/chat", json={**request, "retrieval": "lexical"}).status_code == 200
+        assert dispatched == [None]
