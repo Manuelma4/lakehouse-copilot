@@ -37,3 +37,19 @@ def test_genuine_legacy_subset_keeps_original_ids_null_clocks_and_typed_queries(
     after = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in root.rglob("*") if p.is_file()}
     assert before == after
+
+
+def test_research_library_matches_http_page_limits():
+    import pytest
+
+    from arena_copilot.openfootball import ResearchError
+
+    research = OpenFootballResearch(Path(__file__).parent / "fixtures/research_v1")
+    for list_records in (research.competitions, research.matches):
+        full = list_records()
+        assert list_records(limit=1)["rows"] == full["rows"][:1]
+        assert list_records(offset=1, limit=1)["rows"] == full["rows"][1:2]
+        for params in ({"limit": 0}, {"limit": 101}, {"limit": True},
+                       {"offset": -1}, {"offset": 100001}, {"offset": 1.0}):
+            with pytest.raises(ResearchError, match="pagination"):
+                list_records(**params)

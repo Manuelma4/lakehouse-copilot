@@ -490,6 +490,11 @@ def default_research():
     return Path(__file__).parent / "research_fixture"
 
 
+def _check_pagination(limit, offset, scope):
+    if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or not 0 <= offset <= 100_000:
+        raise ResearchError(f"Invalid {scope} pagination")
+
+
 class OpenFootballResearch:
     def __init__(self, root):
         self.root = Path(root).resolve()
@@ -545,8 +550,7 @@ class OpenFootballResearch:
         return profiles
 
     def teams(self, search=None, team_type=None, limit=100, offset=0):
-        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or not 0 <= offset <= 100_000:
-            raise ResearchError("Invalid team pagination")
+        _check_pagination(limit, offset, "team")
         if team_type not in (None, "club", "national"):
             raise ResearchError("Invalid team type")
         rows = [row for row in self.payload["teams"]
@@ -562,12 +566,14 @@ class OpenFootballResearch:
         return result
 
     def competitions(self, *, search=None, region=None, limit=100, offset=0):
+        _check_pagination(limit, offset, "competition")
         rows = [r for r in self.payload["competitions"] if (not region or r["region"] == region)
                 and (not search or search.casefold() in (r["name"] + " " + r["season"]).casefold())]
         return self.envelope(rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
 
     def matches(self, *, edition_id=None, team_id=None, search=None, result_status=None, source_group=None, round=None,
                 date_from=None, date_to=None, order="desc", limit=25, offset=0):
+        _check_pagination(limit, offset, "match")
         if order not in ("asc", "desc"):
             raise ResearchError("Invalid source-date order")
         start = date.fromisoformat(str(date_from)) if date_from else None
