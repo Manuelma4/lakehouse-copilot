@@ -220,3 +220,27 @@ def test_team_stat_ties_use_sport_when_team_ids_are_shared(tmp_path):
         pq.write_table(pa.Table.from_pylist(physical_order), gold / "team_stats.parquet")
         response = Tools(tmp_path).call("get_team_stats", {})
         assert [row["sport"] for row in response["rows"]] == ["football", "valorant"]
+
+
+@pytest.mark.parametrize(("failure", "status"), [(httpx.ReadTimeout, 504), (httpx.ConnectError, 503)])
+def test_hybrid_search_reports_transport_failures_by_kind(tmp_path, monkeypatch, failure, status):
+    from fastapi.testclient import TestClient
+
+    from arena_copilot.api import create_app
+
+    agent = Copilot(default_fixture(), tmp_path)
+    search = agent.retriever.search
+
+    def failing_search(question, **options):
+        if options["model"]:
+            raise failure("fixture transport failure")
+        return search(question, **options)
+
+    monkeypatch.setattr(agent.retriever, "search", failing_search)
+    with TestClient(create_app(agent)) as client:
+        question = {"question": "List football evidence", "mode": "evidence"}
+        hybrid = client.post("/chat", json=dict(question, retrieval="hybrid"))
+        assert hybrid.status_code == status
+        if status == 504:
+            assert "timed out" in hybrid.json()["detail"]
+        assert client.post("/chat", json=dict(question, retrieval="lexical")).status_code == 200

@@ -175,6 +175,8 @@ class Copilot:
                 timeout=min(120, time_left))
         except EmbeddingResponseError as error:
             raise ModelUnavailable("Embedding model returned an invalid response") from error
+        except httpx.TimeoutException as error:
+            raise RequestDeadline("The local embedding model timed out") from error
         except httpx.HTTPError as error:
             raise ModelUnavailable("Hybrid retrieval requires the local Nomic embedding model and a built index") from error
         return dict(documents=documents, evidence=[], calls=0, tokens=0)
