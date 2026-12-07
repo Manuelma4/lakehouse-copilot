@@ -109,7 +109,8 @@ class Retriever:
             ids = [document["id"] for document in self.documents]
             vectors = self.load_vectors(model)
             query = embed([question], base_url, model, query=True, timeout=timeout)[0]
-            rankings.append([ids[i] for i in np.argsort(-(vectors @ query))[:20]])
+            # The index follows document ID order. Keep it for ties before taking the top 20.
+            rankings.append([ids[i] for i in np.argsort(-(vectors @ query), kind="stable")[:20]])
         scores = {}
         for ranking in rankings:
             for rank, ident in enumerate(ranking, 1):

@@ -110,3 +110,25 @@ def test_zero_saved_vector_fails_before_embedding_the_query(tmp_path, monkeypatc
         index.search('synthetic', base_url='offline', model='example-model')
     assert calls == [False]
     assert index.search('synthetic')[0]['id'] == 'docs/notes.md'
+
+
+def test_equal_vector_scores_use_document_order_at_candidate_limit(tmp_path, monkeypatch):
+    docs = tmp_path / "snapshot" / "docs"
+    docs.mkdir(parents=True)
+    for position in range(40):
+        (docs / f"{position:02}.md").write_text("# Evidence\nSynthetic fixture.\n", encoding="utf-8")
+    index = Retriever(docs.parent, tmp_path / "state")
+    vectors = np.zeros((40, 768), dtype=np.float32)
+    vectors[::2, 0] = 1
+    vectors[1::2, 1] = 1
+    vectors[-1] = vectors[0]
+
+    def embed(texts, *args, query=False, **kwargs):
+        return vectors[:1] if query else vectors
+
+    monkeypatch.setattr("arena_copilot.retrieval.embed", embed)
+    index.build_vectors("offline", "example-model")
+
+    rows = index.search("unmatched", limit=20, base_url="offline", model="example-model")
+
+    assert [row["id"] for row in rows] == [f"docs/{position:02}.md" for position in range(0, 40, 2)]
