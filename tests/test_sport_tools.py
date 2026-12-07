@@ -189,6 +189,8 @@ def test_snapshot_trace_digest_respects_request_budget(tmp_path, monkeypatch, ex
     {"message": None},
     {"message": {"tool_calls": "invalid"}},
     {"message": {"tool_calls": [{"function": None}]}},
+    {"message": {"tool_calls": [{"function": {"arguments": {}}}]}},
+    {"message": {"tool_calls": [{"function": {"name": [], "arguments": {}}}]}},
     {"message": {"content": "Fixture"}, "eval_count": None},
 ])
 def test_malformed_chat_reply_is_a_backend_failure(tmp_path, monkeypatch, payload):

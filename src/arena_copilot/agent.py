@@ -203,7 +203,9 @@ class Copilot:
         calls = message.get("tool_calls", [])
         tokens = result.get("eval_count", 0)
         if (not isinstance(calls, list)
-                or any(not isinstance(call, dict) or not isinstance(call.get("function"), dict) for call in calls)
+                or any(not isinstance(call, dict) or not isinstance(function := call.get("function"), dict)
+                       or not isinstance(name := function.get("name"), str) or not name.strip()
+                       for call in calls)
                 or type(tokens) is not int or tokens < 0):
             raise ModelUnavailable("Model returned an invalid chat response")
         return result
