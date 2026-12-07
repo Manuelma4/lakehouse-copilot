@@ -7,7 +7,9 @@ from tempfile import TemporaryDirectory
 def write_public_asset(output, content: str) -> None:
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output = output.resolve()
+    if output.is_symlink():
+        raise ValueError("Public asset destination is a symbolic link")
+    output = output.parent.resolve() / output.name
     with TemporaryDirectory(prefix=".public-export-", dir=output.parent) as stage:
         temporary = Path(stage) / output.name
         temporary.write_text(content, encoding="utf-8", newline="\n")
