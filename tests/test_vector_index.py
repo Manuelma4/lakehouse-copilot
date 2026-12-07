@@ -132,3 +132,27 @@ def test_equal_vector_scores_use_document_order_at_candidate_limit(tmp_path, mon
     rows = index.search("unmatched", limit=20, base_url="offline", model="example-model")
 
     assert [row["id"] for row in rows] == [f"docs/{position:02}.md" for position in range(0, 40, 2)]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_saved_index_refuses_conflicting_model_metadata(tmp_path, monkeypatch, legacy):
+    index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=legacy)
+    if legacy:
+        path = index.state / "vectors.json"
+        metadata = path.read_text(encoding="utf-8")
+    else:
+        path = index.state / "vectors.npz"
+        with np.load(path, allow_pickle=False) as archive:
+            metadata = archive["metadata"].item()
+            vectors = archive["vectors"]
+    ambiguous = '{"model":"another-model",' + metadata[1:]
+    if legacy:
+        path.write_text(ambiguous, encoding="utf-8")
+    else:
+        np.savez(path, metadata=np.array(ambiguous), vectors=vectors)
+
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+
+    assert calls == [False]
+    assert index.search("synthetic")[0]["id"] == "docs/notes.md"
