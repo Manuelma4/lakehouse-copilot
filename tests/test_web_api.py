@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from arena_copilot import analytics
-from arena_copilot.agent import Copilot, MODEL_LOCK
+from arena_copilot.agent import Copilot, MODEL_LOCK, forecast_display, validate_forecast_percentages
 from arena_copilot.api import create_app
 from arena_copilot.analytics import public_snapshot
 from arena_copilot.snapshot import default_fixture, snapshot_fingerprint, validate_snapshot
@@ -213,3 +213,48 @@ def test_public_export_preserves_the_asset_after_a_partial_write(tmp_path, monke
     assert analytics.write_public_snapshot(None, output) == {"verified": True}
     assert output.read_bytes() == b'{"verified": true}\n'
     assert list(tmp_path.iterdir()) == [output]
+
+
+def test_forecast_display_disambiguates_identical_outcome_labels():
+    forecast = {"team_a": "Draw", "team_b": "DRAW", "probabilities": {"a": 0.6, "draw": 0.1, "b": 0.3}}
+    assert forecast_display(forecast) == {"Team A (Draw)": "60.00%", "Draw": "10.00%", "Team B (DRAW)": "30.00%"}
+    evidence = [{"tool": "get_prediction", "rows": [forecast]}]
+    validate_forecast_percentages("Team A (Draw): 60.00%; Draw: 10.00%; Team B (DRAW): 30.00%.", evidence)
+    with pytest.raises(ValueError, match="inconsistent percentage"):
+        validate_forecast_percentages("Draw: 60.00%", evidence)
+
+
+def test_forecast_validation_uses_the_most_specific_team_name():
+    forecast = {"team_a": "Sporting Club", "team_b": "Club", "probabilities": {"a": 0.4, "b": 0.6}}
+    evidence = [{"tool": "get_prediction", "rows": [forecast]}]
+    validate_forecast_percentages("Sporting Club: 40.00%; Club: 60.00%.", evidence)
+    with pytest.raises(ValueError, match="inconsistent percentage"):
+        validate_forecast_percentages("Sporting Club: 60.00%", evidence)
+
+
+def test_ambiguous_names_reach_chat_as_distinct_verified_labels(tmp_path, monkeypatch):
+    agent = Copilot(default_fixture(), tmp_path)
+    actual = agent.tools.call
+
+    def tools(name, args):
+        value = actual(name, args)
+        if name == "get_prediction":
+            value["rows"] = [dict(value["rows"][0], team_a="Same", team_b="SAME")]
+        return value
+
+    def model(messages, **_kwargs):
+        prompt = messages[0]["content"]
+        assert '"Team A (Same)": "33.71%"' in prompt
+        assert '"Team B (SAME)": "66.29%"' in prompt
+        return {"message": {"content": json.dumps(dict(
+            answer="Team A (Same): 33.71%; Team B (SAME): 66.29%. Synthetic and uncalibrated.",
+            citation_ids=["predictions.json"], abstained=False))}}
+
+    monkeypatch.setattr(agent.tools, "call", tools)
+    monkeypatch.setattr(agent, "_chat", model)
+    try:
+        response = agent.ask("Predict synthetic:valorant:000599")
+        assert not response["abstained"]
+        assert response["citations"][0]["id"] == "predictions.json"
+    finally:
+        agent.close()
