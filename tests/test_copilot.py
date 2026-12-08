@@ -805,3 +805,28 @@ def test_scheduled_matches_have_a_valid_series_length(tmp_path, bad_length):
     manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
     with pytest.raises(SnapshotError, match='Invalid canonical match series length'):
         validate_snapshot(root)
+
+
+def test_snapshot_validation_hashes_binary_payload_without_reading_it_all_at_once(tmp_path, monkeypatch):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    payload = root / "opaque.bin"
+    content = b"fixture payload" * (1 << 16)
+    payload.write_bytes(content)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files"][payload.name] = hashlib.sha256(content).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    read_bytes = type(payload).read_bytes
+
+    def no_full_payload_read(path):
+        if path == payload.resolve():
+            raise AssertionError("binary payload was read in one allocation")
+        return read_bytes(path)
+
+    monkeypatch.setattr(type(payload), "read_bytes", no_full_payload_read)
+    assert validate_snapshot(root) == manifest
+    with payload.open("r+b") as stream:
+        stream.write(b"tamper")
+    with pytest.raises(SnapshotError, match="Checksum mismatch: opaque.bin"):
+        validate_snapshot(root)

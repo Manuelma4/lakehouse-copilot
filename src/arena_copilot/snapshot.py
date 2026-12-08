@@ -101,10 +101,16 @@ def validate_snapshot(root: Path) -> dict:
             total += item.stat().st_size
             if total > 512_000_000:
                 raise SnapshotError("Snapshot exceeds the local-demo size limit")
-            contents = item.read_bytes()
-            if hashlib.sha256(contents).hexdigest() != expected:
-                raise SnapshotError(f"Checksum mismatch: {name}")
+            contents = None
             if pure.parent == PurePosixPath("docs") and pure.suffix == ".md":
+                contents = item.read_bytes()
+                checksum = hashlib.sha256(contents).hexdigest()
+            else:
+                with item.open("rb") as stream:
+                    checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+            if checksum != expected:
+                raise SnapshotError(f"Checksum mismatch: {name}")
+            if contents is not None:
                 try:
                     document = contents.decode("utf-8")
                 except UnicodeDecodeError as error:
