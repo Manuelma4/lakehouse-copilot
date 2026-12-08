@@ -10,7 +10,7 @@ import pytest
 
 from arena_copilot.current_publication import (
     CALENDAR_FILES, MAX_FILE_BYTES, PHASES, Descriptor, PairError, canonical,
-    load_calendar, parse_publication,
+    load_calendar, parse_json, parse_publication,
 )
 from arena_copilot.live import LiveRegistry, LiveStatus
 from test_live import NOW, match, publish, status, timestamp
@@ -368,3 +368,10 @@ def test_selector_freshness_survives_unavailable_attempt_telemetry_and_scope_is_
     assert health["status"] == "ready" and not health["stale"]
     assert health["source_scope"] == selector["source_scope"] and health["attempt_scope"] is None
     assert health["producer_status"] is None and health["publication_error_code"] == "status_missing"
+
+
+@pytest.mark.parametrize("value", [b"1e309", b"-1e309"])
+def test_selector_reports_number_overflow_as_nonfinite_json(value):
+    with pytest.raises(PairError, match="nonfinite_json"):
+        parse_json(b'{"sample":' + value + b'}')
+    assert parse_json(b'{"sample":1.25e1}') == {"sample": 12.5}

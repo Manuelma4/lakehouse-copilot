@@ -6,6 +6,7 @@ No producer runtime, network client, archive discovery or null filling is used.
 
 import hashlib
 import json
+import math
 import os
 import re
 import stat
@@ -53,9 +54,16 @@ def _pairs(items):
     return value
 
 
+def _finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise PairError("nonfinite_json")
+    return number
+
+
 def parse_json(body):
     try:
-        return json.loads(body.decode("utf-8"), object_pairs_hook=_pairs,
+        return json.loads(body.decode("utf-8"), object_pairs_hook=_pairs, parse_float=_finite_float,
                           parse_constant=lambda _: (_ for _ in ()).throw(PairError("nonfinite_json")))
     except (UnicodeError, json.JSONDecodeError, RecursionError):
         raise PairError("invalid_json") from None
