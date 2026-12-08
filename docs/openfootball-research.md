@@ -51,6 +51,11 @@ v2 instead use competition, season and source match number; opponent changes do
 not change those identities. Optional group, ground and match number retain
 their source values. Version 1 schemas, fingerprints and identities are preserved.
 
+The reader accepts packages built with literal alias keys or with keys normalized
+to NFC and trimmed. All current and historical rows from a source must agree on
+the lookup. If two catalogue keys normalize to the same spelling, the reader
+accepts only literal lookup. It preserves the recorded aliases and team IDs.
+
 ## API and public build
 
 `/open-football/health`, `/open-football/snapshot`, `/open-football/competitions`,

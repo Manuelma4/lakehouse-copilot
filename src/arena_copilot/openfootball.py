@@ -150,18 +150,41 @@ def _source(row, catalogue, version=VERSION):
             raise ResearchError("World Cup source must use the reviewed pinned commit")
     elif repository != "football.json" or expected.get("team_type", "club") != "club":
         raise ResearchError("National source requires the v2 research contract")
-    aliases = row.get("team_aliases") or {}
+    return _alias_maps(row.get("team_aliases") or {})
+
+
+def _alias_maps(aliases):
     if not isinstance(aliases, dict):
         raise ResearchError("Invalid reviewed alias mapping")
+    literal = {}
+    normalized = {}
     for original, target in aliases.items():
+        names = []
         for value in (original, target):
             if (not isinstance(value, str) or len(value) > 200
                     or any(unicodedata.category(c).startswith("C") for c in value)):
                 raise ResearchError("Invalid reviewed alias text")
-            text(unicodedata.normalize("NFC", value.strip()))
+            names.append(text(unicodedata.normalize("NFC", value.strip())))
+        key, identity = names
+        literal[original] = identity
+        normalized[key] = identity
+    if len(literal) == len(normalized) and literal != normalized:
+        return literal, normalized
+    return (literal,)
 
 
-def _row(row, sources, as_of, version=VERSION):
+def _matching_alias_maps(row, namespace, alias_maps):
+    teams = [(row[f"team_{side}"], row[f"team_{side}_id"]) for side in ("a", "b")]
+    matching = tuple(aliases for aliases in alias_maps if all(
+        ident == "openfootball:team:" + digest([namespace, aliases.get(name, name)])[:24]
+        for name, ident in teams
+    ))
+    if not matching:
+        raise ResearchError("Name-derived team identity is inconsistent")
+    return matching
+
+
+def _row(row, sources, alias_maps, as_of, version=VERSION):
     source = sources.get(row["source_id"])
     if not source or row["edition_id"] != row["source_id"]:
         raise ResearchError("Unknown research source or edition")
@@ -225,13 +248,8 @@ def _row(row, sources, as_of, version=VERSION):
             raise ResearchError("Invalid revision or occurrence")
     for field in ("round", "team_a", "team_b"):
         text(row[field])
-    aliases = source.get("team_aliases") or {}
-    for side in ("a", "b"):
-        name = row[f"team_{side}"]
-        identity_name = unicodedata.normalize("NFC", aliases.get(name, name).strip())
-        expected = "openfootball:team:" + digest([source["team_namespace"], identity_name])[:24]
-        if row[f"team_{side}_id"] != expected:
-            raise ResearchError("Name-derived team identity is inconsistent")
+    source_id = row["source_id"]
+    alias_maps[source_id] = _matching_alias_maps(row, source["team_namespace"], alias_maps[source_id])
     if row["team_a_id"] == row["team_b_id"]:
         raise ResearchError("A team cannot play itself")
     numbered = version == VERSION_V2 and row["source_match_number"] is not None
@@ -324,13 +342,15 @@ def validate_research(root):
                 or not 1 <= len(payload["sources"]) <= (10 if version == VERSION_V2 else 9)):
             raise ResearchError("Research row limits exceeded")
         sources = {}
+        alias_maps = {}
         scopes = set()
         catalogue = {r["source_id"]: r for r in read_json(Path(__file__).parent / "resources/openfootball_sources.json")["sources"]}
         for source in payload["sources"]:
-            _source(source, catalogue, version)
+            options = _source(source, catalogue, version)
             if source["source_id"] in sources or (source["competition_id"], source["season"]) in scopes:
                 raise ResearchError("Duplicate source scope")
             sources[source["source_id"]] = source
+            alias_maps[source["source_id"]] = options
             scopes.add((source["competition_id"], source["season"]))
         for key, bound, table in (("matches", MAX_MATCHES, "matches"), ("history", MAX_HISTORY, "match_history")):
             path = root / f"gold/{table}.parquet"
@@ -341,7 +361,7 @@ def validate_research(root):
             if canonical(rows) != canonical(payload[key]):
                 raise ResearchError("Research JSON and Gold Parquet disagree")
             for row in rows:
-                _row(row, sources, as_of, version)
+                _row(row, sources, alias_maps, as_of, version)
         current = {}
         for row in payload["matches"]:
             if row["match_id"] in current:

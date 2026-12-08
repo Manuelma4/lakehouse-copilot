@@ -12,7 +12,14 @@ from fastapi.testclient import TestClient
 
 from arena_copilot.agent import Copilot
 from arena_copilot.api import create_app
-from arena_copilot.openfootball import OpenFootballResearch, ResearchError, default_research, validate_research
+from arena_copilot.openfootball import (
+    OpenFootballResearch,
+    ResearchError,
+    _alias_maps,
+    _matching_alias_maps,
+    default_research,
+    validate_research,
+)
 from arena_copilot.snapshot import default_fixture
 
 
@@ -75,6 +82,34 @@ def package(tmp_path):
     write_json(root, "manifest", manifest)
     seal(root, update_gold=True)
     return root
+
+
+@pytest.mark.parametrize("first_identity", ["Research Café", "Reviewed Club"])
+def test_source_alias_policy_must_remain_consistent_across_rows(first_identity):
+    namespace = "example-league"
+    team = "Research Café"
+    alias = "Reviewed Club"
+    maps = _alias_maps({" Research Cafe\u0301 ": alias})
+
+    def row(identity):
+        return {
+            "team_a": team,
+            "team_a_id": "openfootball:team:" + sha(encode([namespace, identity]))[:24],
+            "team_b": "Other Club",
+            "team_b_id": "openfootball:team:" + sha(encode([namespace, "Other Club"]))[:24],
+        }
+
+    remaining = _matching_alias_maps(row(first_identity), namespace, maps)
+    assert len(remaining) == 1
+    assert _matching_alias_maps(row(first_identity), namespace, remaining) == remaining
+    other = alias if first_identity == team else team
+    with pytest.raises(ResearchError, match="Name-derived team identity is inconsistent"):
+        _matching_alias_maps(row(other), namespace, remaining)
+
+
+def test_colliding_normalized_aliases_keep_only_literal_lookup():
+    aliases = {"Research Café": "Literal Club", " Research Cafe\u0301 ": "Different Club"}
+    assert _alias_maps(aliases) == (aliases,)
 
 
 def test_real_package_and_small_subset_preserve_unknown_time_and_score(package):
