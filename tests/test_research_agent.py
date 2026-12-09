@@ -140,3 +140,17 @@ def test_research_trace_skips_digest_after_budget(tmp_path, monkeypatch, researc
         assert DEADLINE.get() is None
     finally:
         agent.close()
+
+
+def test_duplicate_fields_in_research_answer_require_abstention(research, tmp_path):
+    content = ('{"answer":"An earlier candidate answer.","answer":"A second answer.",'
+               '"citation_ids":["gold/match_history.parquet"],"abstained":false}')
+    model = ModelDouble([dict(message=dict(content=content), eval_count=12)])
+    agent = ResearchCopilot(research, model, tmp_path)
+    try:
+        result = agent.ask("Explain the source result", match_id=research.payload["matches"][0]["match_id"])
+        assert result["abstained"]
+        assert result["tool_results"] and result["citations"] == []
+        assert "validated research references" in result["answer"]
+    finally:
+        agent.close()

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .agent import DEADLINE, compile_checkpointed_graph, model_slot, remaining, tool_excerpt
 from .observability import traced
+from .openfootball import _object
 
 PROMPT_VERSION = "arena-research-0.5.0"
 PERMITTED = {
@@ -216,7 +217,7 @@ class ResearchCopilot:
             result = self.model_api._chat(messages, output_schema=schema)
             tokens += result.get("eval_count", 0)
             try:
-                parsed = json.loads(result["message"]["content"])
+                parsed = json.loads(result["message"]["content"], object_pairs_hook=_object)
                 if (set(parsed) != {"answer", "citation_ids", "abstained"} or type(parsed["abstained"]) is not bool
                         or not isinstance(parsed["answer"], str) or not 1 <= len(parsed["answer"]) <= 4000
                         or not isinstance(parsed["citation_ids"], list)
