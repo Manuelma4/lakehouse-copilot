@@ -4,6 +4,7 @@ import hashlib
 import json
 import shutil
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -345,3 +346,22 @@ def test_team_profile_name_follows_the_latest_observation(monkeypatch, tmp_path)
     detail = research.team("club-one")["team"]
     assert detail["team_name"] == "New Club"
     assert detail["latest_source_date"] == "2026-10-05"
+
+
+def test_research_checksums_stream_parquet_and_detect_changed_bytes(package, monkeypatch):
+    parquet = package / "gold/match_history.parquet"
+    identity = parquet.resolve()
+    body = parquet.read_bytes()
+    read_bytes = Path.read_bytes
+
+    def no_buffered_parquet_read(path):
+        if path.resolve() == identity:
+            raise AssertionError("Parquet checksum must stream the file")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", no_buffered_parquet_read)
+    versions = validate_research(package)["manifest"]
+    assert versions["files"]["gold/match_history.parquet"] == sha(body)
+    parquet.write_bytes(body + b"changed")
+    with pytest.raises(ResearchError, match="Checksum mismatch: gold/match_history.parquet"):
+        validate_research(package)

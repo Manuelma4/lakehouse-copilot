@@ -27,6 +27,9 @@ of package files. SQL queries use fixed templates and bound parameters. Source
 calendar date filters apply before ordering and pagination; they are inclusive
 calendar dates, not UTC-day filters. API pages contain at most 100 rows.
 
+The reader streams file checksums before decoding the research rows. It still
+checks the Parquet schema and compares the decoded rows with the JSON payload.
+
 ## Precision and result semantics
 
 `source_date` is an original calendar date. `local_time` is an optional original

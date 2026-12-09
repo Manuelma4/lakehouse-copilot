@@ -330,7 +330,9 @@ def validate_research(root):
             total += item.stat().st_size
             if total > MAX_BYTES:
                 raise ResearchError("Research package exceeds local size limit")
-            if digest(item.read_bytes()) != expected:
+            with item.open("rb") as stream:
+                checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+            if checksum != expected:
                 raise ResearchError(f"Checksum mismatch: {name}")
         payload = {name: read_json(root / f"{name}.json") for name in CONTENT if name != "as_of"}
         payload["as_of"] = manifest["as_of"]
