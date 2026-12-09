@@ -309,6 +309,8 @@ def validate_research(root):
             if not re.fullmatch(r"[a-f0-9]{" + ("16" if name == "dataset_version" else "64") + r"}", manifest[name]):
                 raise ResearchError("Malformed dataset identity")
         files = manifest["files"]
+        if not isinstance(files, dict):
+            raise ResearchError("Research manifest files must be a mapping")
         if set(files) != FILES:
             raise ResearchError("Required research files are missing or unexpected")
         actual, total = set(), 0

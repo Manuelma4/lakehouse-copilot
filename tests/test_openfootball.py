@@ -365,3 +365,11 @@ def test_research_checksums_stream_parquet_and_detect_changed_bytes(package, mon
     parquet.write_bytes(body + b"changed")
     with pytest.raises(ResearchError, match="Checksum mismatch: gold/match_history.parquet"):
         validate_research(package)
+
+
+def test_research_manifest_requires_a_mapping_from_paths_to_checksums(package):
+    manifest = json.loads((package / "manifest.json").read_bytes())
+    manifest["files"] = list(manifest["files"])
+    write_json(package, "manifest", manifest)
+    with pytest.raises(ResearchError, match="Research manifest files must be a mapping"):
+        validate_research(package)
