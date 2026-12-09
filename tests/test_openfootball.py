@@ -319,3 +319,29 @@ def test_source_date_filters_normalize_accepted_iso_spellings(package, spelling)
         year, week, weekday = date.fromisoformat(day).isocalendar()
         alternative = f"{year}-W{week:02d}-{weekday}"
     assert research.matches(date_from=alternative, date_to=alternative) == normal
+
+
+def test_team_profile_name_follows_the_latest_observation(monkeypatch, tmp_path):
+    edition = {"edition_id": "example-2026", "name": "Example League", "region": "Europe", "season": "2026"}
+    common = dict(edition_id=edition["edition_id"], team_namespace="example", team_a_id="club-one",
+                  team_b_id="club-two", team_b="Other Club", result_status="unknown_result", local_time=None)
+    rows = [
+        dict(common, match_id="m2", source_date="2026-10-04", team_a="New Club",
+             observed_at="2026-10-06T12:19:27.000001Z"),
+        dict(common, match_id="m1", source_date="2026-10-05", team_a="Former Club",
+             observed_at="2026-10-06T12:19:27Z"),
+    ]
+    payload = {
+        "manifest": dict(research_version="openfootball-research-2.0", dataset_version="fixture",
+                         as_of="2026-10-06T12:19:28Z", precision_note="Fixture", coverage_note="Fixture"),
+        "snapshot_fingerprint": "fixture", "competitions": [edition], "matches": rows,
+    }
+    monkeypatch.setattr("arena_copilot.openfootball.validate_research", lambda _: payload)
+    research = OpenFootballResearch(tmp_path)
+
+    [team] = research.teams(search="New Club")["rows"]
+    assert team["team_id"] == "club-one" and team["record_count"] == 2
+    assert research.teams(search="Former Club")["rows"] == []
+    detail = research.team("club-one")["team"]
+    assert detail["team_name"] == "New Club"
+    assert detail["latest_source_date"] == "2026-10-05"

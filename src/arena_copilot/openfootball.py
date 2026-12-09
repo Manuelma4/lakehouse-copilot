@@ -541,7 +541,7 @@ class OpenFootballResearch:
 
     def _team_profiles(self):
         appearances, identities = {}, {}
-        for row in sorted(self.payload["matches"], key=lambda r: (r["observed_at"], r["match_id"])):
+        for row in sorted(self.payload["matches"], key=lambda r: (utc(r["observed_at"]), r["match_id"])):
             for side in ("a", "b"):
                 ident = row[f"team_{side}_id"]
                 appearances.setdefault(ident, []).append(row)
