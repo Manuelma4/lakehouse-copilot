@@ -383,3 +383,14 @@ def test_research_manifest_rejects_an_overflowing_json_number(package):
 
     with pytest.raises(ResearchError, match="Nonfinite JSON value"):
         validate_research(package)
+
+
+@pytest.mark.parametrize("field,value", [("precision_note", 1.25), ("coverage_note", " \t "), ("coverage_note", None)])
+def test_research_manifest_requires_nonblank_scope_notes(package, field, value):
+    path = package / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest[field] = value
+    write_json(package, "manifest", manifest)
+
+    with pytest.raises(ResearchError, match="Research scope notes must be nonempty strings"):
+        OpenFootballResearch(package)

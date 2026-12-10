@@ -314,6 +314,9 @@ def validate_research(root):
                 or manifest["provider"] != "openfootball" or manifest["license"] != "CC0-1.0"
                 or manifest["canonical_compatible"] is not False):
             raise ResearchError("Unsupported research or license contract")
+        scope_notes = (manifest.get("precision_note"), manifest.get("coverage_note"))
+        if any(not isinstance(note, str) or not note.strip() for note in scope_notes):
+            raise ResearchError("Research scope notes must be nonempty strings")
         as_of = utc(manifest["as_of"])
         if utc(manifest["generated_at"]) < as_of:
             raise ResearchError("Publication precedes observation cutoff")
