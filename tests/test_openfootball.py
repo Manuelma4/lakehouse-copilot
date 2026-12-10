@@ -373,3 +373,13 @@ def test_research_manifest_requires_a_mapping_from_paths_to_checksums(package):
     write_json(package, "manifest", manifest)
     with pytest.raises(ResearchError, match="Research manifest files must be a mapping"):
         validate_research(package)
+
+
+def test_research_manifest_rejects_an_overflowing_json_number(package):
+    manifest = package / "manifest.json"
+    document = json.loads(manifest.read_bytes())
+    document["precision_note"] = "numeric-placeholder"
+    manifest.write_bytes(encode(document).replace(b'"numeric-placeholder"', b'1e400'))
+
+    with pytest.raises(ResearchError, match="Nonfinite JSON value"):
+        validate_research(package)

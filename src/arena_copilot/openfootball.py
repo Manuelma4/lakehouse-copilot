@@ -6,6 +6,7 @@ never promotes a source calendar date to a UTC kickoff or a historical forecast.
 
 import hashlib
 import json
+import math
 import re
 import unicodedata
 from collections import Counter
@@ -103,9 +104,20 @@ def _object(pairs):
     return result
 
 
+def _reject_nonfinite_json(_):
+    raise ResearchError("Nonfinite JSON value")
+
+
+def _finite_json_float(value):
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        _reject_nonfinite_json(value)
+    return parsed
+
+
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_object,
-                      parse_constant=lambda _: (_ for _ in ()).throw(ResearchError("Nonfinite JSON value")))
+                      parse_constant=_reject_nonfinite_json, parse_float=_finite_json_float)
 
 
 def utc(value):
