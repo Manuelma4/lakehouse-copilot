@@ -220,6 +220,7 @@ class ResearchCopilot:
                 parsed = json.loads(result["message"]["content"], object_pairs_hook=_object)
                 if (set(parsed) != {"answer", "citation_ids", "abstained"} or type(parsed["abstained"]) is not bool
                         or not isinstance(parsed["answer"], str) or not 1 <= len(parsed["answer"]) <= 4000
+                        or not parsed["answer"].strip()
                         or not isinstance(parsed["citation_ids"], list)
                         or any(not isinstance(ident, str) or ident not in valid for ident in parsed["citation_ids"])
                         or not parsed["abstained"] and not parsed["citation_ids"]
