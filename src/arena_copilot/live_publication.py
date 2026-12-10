@@ -204,7 +204,8 @@ def _identity(provider, identity, kind="match"):
 
 
 def _clock(now):
-    now = now or datetime.now(timezone.utc)
+    if now is None:
+        now = datetime.now(timezone.utc)
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise DisplayError("aware_clock_required")
     return now.astimezone(timezone.utc)
@@ -541,8 +542,11 @@ def _build_display(registry, now, limit, previous, schema_version):
     if type(limit) is not int or not 1 <= limit <= MAX_CARDS:
         raise DisplayError("card_limit_out_of_bounds")
     manifest_model, _, _ = _schema_models(schema_version)
+    if now is not None:
+        now = _clock(now)
     captures = {provider: registry.capture(provider) for provider in PROVIDERS}
-    now = _clock(now)
+    if now is None:
+        now = _clock(None)
     if any(capture.provider != provider or capture.now > now for provider, capture in captures.items()):
         raise DisplayError("capture_clock_or_provider_mismatch")
     links = {provider: {} for provider in PROVIDERS}

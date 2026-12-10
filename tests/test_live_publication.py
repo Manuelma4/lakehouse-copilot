@@ -396,3 +396,15 @@ def test_equal_clocks_keep_current_verified_degraded_facts(tmp_path):
     export_live_display(registry, tmp_path / "current-display", now=NOW, previous=old)
     current = validate_live_display(tmp_path / "current-display", now=NOW)["providers"]["football-data"]
     assert current["cards"][0]["score_label"] == "4–1" and current["health"]["stale"]
+
+
+@pytest.mark.parametrize("clock", [False, "", 0, NOW.replace(tzinfo=None)])
+def test_invalid_explicit_display_clock_stops_before_capture(tmp_path, clock):
+    from unittest.mock import Mock
+
+    registry = Mock()
+    destination = tmp_path / "display"
+    with pytest.raises(DisplayError, match="aware_clock_required"):
+        export_live_display(registry, destination, now=clock)
+    assert registry.mock_calls == []
+    assert not destination.exists()
