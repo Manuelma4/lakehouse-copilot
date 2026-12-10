@@ -830,3 +830,31 @@ def test_snapshot_validation_hashes_binary_payload_without_reading_it_all_at_onc
         stream.write(b"tamper")
     with pytest.raises(SnapshotError, match="Checksum mismatch: opaque.bin"):
         validate_snapshot(root)
+
+
+@pytest.mark.parametrize("where", ["record", "probabilities"])
+def test_snapshot_rejects_repeated_prediction_fields_even_with_an_updated_checksum(tmp_path, where):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "predictions.json"
+    values = json.loads(path.read_bytes())
+    if where == "record":
+        duplicate = {"match_id": values[0]["match_id"]}
+        extra = json.dumps(duplicate)[1:-1]
+        body = json.dumps(values).replace("[{", "[{" + extra + ",", 1)
+    else:
+        probabilities = values[0]["probabilities"]
+        key, value = next(iter(probabilities.items()))
+        extra = json.dumps({key: value})[1:-1]
+        values[0]["probabilities"] = "numeric-fields-placeholder"
+        fields = json.dumps(probabilities)[1:]
+        body = json.dumps(values).replace('"numeric-fields-placeholder"', "{" + extra + "," + fields, 1)
+    raw = body.encode("utf-8")
+    path.write_bytes(raw)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["files"]["predictions.json"] = hashlib.sha256(raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(SnapshotError, match="Duplicate predictions JSON key"):
+        validate_snapshot(root)

@@ -48,11 +48,11 @@ def snapshot_fingerprint(manifest: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def _unique_manifest_keys(pairs):
+def _unique_json_fields(pairs, label="snapshot manifest"):
     fields = {}
     for key, value in pairs:
         if key in fields:
-            raise SnapshotError(f"Duplicate snapshot manifest key: {key}")
+            raise SnapshotError(f"Duplicate {label} key: {key}")
         fields[key] = value
     return fields
 
@@ -63,7 +63,7 @@ def validate_snapshot(root: Path) -> dict:
         manifest_path = root / "manifest.json"
         if manifest_path.is_symlink() or manifest_path.stat().st_size > 2_000_000:
             raise SnapshotError("Unsafe manifest")
-        data = json.loads(manifest_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_manifest_keys)
+        data = json.loads(manifest_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_fields)
         manifest = Manifest.model_validate(data).model_dump()
         if manifest["schema_version"] != "2.0" or manifest["data_kind"] not in ("synthetic", "api"):
             raise SnapshotError("Unsupported snapshot contract or data kind")
@@ -158,7 +158,10 @@ def validate_snapshot(root: Path) -> dict:
             team_totals[key] = {field: team[field] for field in aggregate_fields}
             team_names[key] = team["team_name"]
             team_completions[key] = utc_time(team["last_match_at"])
-        predictions = json.loads((root / "predictions.json").read_text(encoding="utf-8"))
+        predictions = json.loads(
+            (root / "predictions.json").read_text(encoding="utf-8"),
+            object_pairs_hook=lambda pairs: _unique_json_fields(pairs, "predictions JSON"),
+        )
         if not isinstance(predictions, list):
             raise SnapshotError("Predictions must be an array")
         rows = pq.read_table(root / "gold/matches.parquet", columns=match_fields).to_pylist()
