@@ -273,12 +273,25 @@ def test_resealed_invalid_poll_evidence_is_rejected(package, kind):
         validate_research(package)
 
 
+def test_research_export_cannot_add_a_file_to_the_input_package(package):
+    from arena_copilot.openfootball import write_public_research
+
+    manifest = (package / "manifest.json").read_bytes()
+    output = package / "open-football.json"
+    with pytest.raises(ResearchError, match="output must be outside the input package"):
+        write_public_research(package, output)
+    assert not output.exists()
+    assert (package / "manifest.json").read_bytes() == manifest
+    validate_research(package)
+
+
 def test_research_export_preserves_the_previous_asset_on_write_error(tmp_path, monkeypatch):
     from pathlib import Path
     from arena_copilot import openfootball
 
     class Research:
-        def __init__(self, _root):
+        def __init__(self, root):
+            self.root = root
             self.calls = 0
 
         def snapshot(self):
@@ -298,11 +311,11 @@ def test_research_export_preserves_the_previous_asset_on_write_error(tmp_path, m
     with monkeypatch.context() as patch:
         patch.setattr(Path, "write_text", interrupted)
         with pytest.raises(OSError, match="incomplete export"):
-            openfootball.write_public_research(None, output)
+            openfootball.write_public_research(tmp_path / "input", output)
 
     assert output.read_bytes() == b'{"previous":true}\n'
     assert list(tmp_path.iterdir()) == [output]
-    assert openfootball.write_public_research(None, output) == {"verified": True}
+    assert openfootball.write_public_research(tmp_path / "input", output) == {"verified": True}
     assert output.read_bytes() == b'{"verified":true}\n'
 
 

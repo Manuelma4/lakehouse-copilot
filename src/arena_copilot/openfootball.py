@@ -672,6 +672,8 @@ class OpenFootballResearch:
 
 def write_public_research(root, output):
     research = OpenFootballResearch(root)
+    if Path(output).resolve().is_relative_to(research.root):
+        raise ResearchError("Research output must be outside the input package")
     payload = research.snapshot()
     write_public_asset(output, canonical(payload) + "\n")
     return payload

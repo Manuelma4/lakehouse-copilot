@@ -199,8 +199,9 @@ reader versions and artifacts tested.
 The independent OpenFootball CC0 research fixture is bundled separately. Its
 default API path is `src/arena_copilot/research_fixture`; `ARENA_OPEN_FOOTBALL`
 can select another validated research package. `scripts/export_openfootball.py`
-generates `web/public/open-football.json`. This exporter verifies its own
-contract and source allowlist; it does not relax the synthetic export guard.
+generates `web/public/open-football.json`. An explicit `--output` must stay
+outside the input package. The exporter checks the research contract and
+source allowlist independently of the synthetic export guard.
 The [research contract](openfootball-research.md) documents its source dates,
 unknown scores, poll history and disabled forecasting.
 
