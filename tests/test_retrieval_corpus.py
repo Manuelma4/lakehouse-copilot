@@ -1,3 +1,6 @@
+import sqlite3
+from contextlib import closing
+
 from arena_copilot.retrieval import Retriever
 
 
@@ -37,3 +40,17 @@ def test_lexical_index_normalizes_evidence_without_changing_source_text(tmp_path
     root = write_corpus(tmp_path / 'source', 'notes.md', body)
     retriever = Retriever(root, tmp_path / 'state')
     assert retriever.search('ガラス')[0]['text'] == body
+
+
+def test_equal_lexical_scores_use_document_order_at_candidate_limit(tmp_path):
+    root = write_corpus(tmp_path / "source", "00.md", "# Evidence\nSynthetic fixture.\n")
+    for number in range(1, 21):
+        (root / "docs" / f"{number:02}.md").write_text("# Evidence\nSynthetic fixture.\n", encoding="utf-8")
+    retriever = Retriever(root, tmp_path / "state")
+    with closing(sqlite3.connect(retriever.database)) as db, db:
+        db.execute(f"DELETE FROM {retriever._table}")
+        db.executemany(f"INSERT INTO {retriever._table} VALUES (?,?,?)",
+                       [(doc["id"], doc["title"], doc["text"]) for doc in reversed(retriever.documents)])
+    assert [row["id"] for row in retriever.search("synthetic", limit=20)] == [
+        f"docs/{number:02}.md" for number in range(20)
+    ]

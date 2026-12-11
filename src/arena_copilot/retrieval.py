@@ -110,7 +110,7 @@ class Retriever:
         expression = " OR ".join('"' + w + '"' for w in words)
         with closing(sqlite3.connect(self.database)) as db:
             lexical = db.execute(
-                f"SELECT id FROM {self._table} WHERE {self._table} MATCH ? ORDER BY bm25({self._table}) LIMIT 20",
+                f"SELECT id FROM {self._table} WHERE {self._table} MATCH ? ORDER BY bm25({self._table}), id LIMIT 20",
                 (expression,),
             ).fetchall()
         rankings = [[r[0] for r in lexical]]
