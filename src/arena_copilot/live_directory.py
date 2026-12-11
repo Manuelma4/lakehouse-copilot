@@ -6,7 +6,7 @@ no private packages, provider runtime, acquisition, or model context.
 
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
@@ -15,7 +15,7 @@ from .current_publication import PENDING
 from .live_publication import (
     ATTRIBUTION, ERROR_CODES, FILES, LICENSE_NOTE, MAX_CARDS, MAX_FILE_BYTES, PROVIDERS,
     CanonicalIdentity, Coverage, Credit, DisplayError, DisplayID, Health, Hex16, Hex64,
-    Provider, Stamp, Strict, TeamCard, _canonical, _card, _clock, _hash, _identity, _stamp,
+    Provider, Stamp, Strict, TeamCard, _canonical, _card, _clock, _display_window, _hash, _identity, _stamp,
 )
 from .snapshot import utc_time
 
@@ -377,7 +377,7 @@ def project_provider(capture, now, limit=MAX_CARDS):
             card = _canonical_card(record, now, legacy, nodes)
             projected.append(card)
             records[card["display_id"]] = record
-    begin, through = now.date()-timedelta(days=14), now.date()+timedelta(days=30)
+    begin, through = _display_window(now.date())
     eligible = [card for card in projected if card["day_utc"] is None
                 or begin.isoformat() <= card["day_utc"] <= through.isoformat()
                 or card["status_label"] == "In progress"]
@@ -511,9 +511,10 @@ def _validate_provider(payload, manifest, now):
     if canonical is None and cal is None and (payload["cards"] or coverage["retained_total"] or health["serving_last_good"] or health["state"] == "ready"):
         raise DisplayError("unavailable_provider_has_data")
     window_day = date.fromisoformat(coverage["window_day_utc"])
+    begin, through = _display_window(window_day)
     if (window_day > published.date() or window_day != published.date() and not health["serving_last_good"]
-            or coverage["window_from"] != (window_day-timedelta(days=14)).isoformat()
-            or coverage["window_through"] != (window_day+timedelta(days=30)).isoformat()):
+            or coverage["window_from"] != begin.isoformat()
+            or coverage["window_through"] != through.isoformat()):
         raise DisplayError("window_mismatch")
     cards, nodes = payload["cards"], {node["display_id"]: node for node in payload["directory_nodes"]}
     if (coverage["displayed"] != len(cards) or len(cards) > coverage["card_limit"]

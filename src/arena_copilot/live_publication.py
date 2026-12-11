@@ -208,7 +208,17 @@ def _clock(now):
         now = datetime.now(timezone.utc)
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise DisplayError("aware_clock_required")
-    return now.astimezone(timezone.utc)
+    try:
+        return now.astimezone(timezone.utc)
+    except OverflowError:
+        raise DisplayError("display_window_out_of_range") from None
+
+
+def _display_window(day: date) -> tuple[date, date]:
+    try:
+        return day - timedelta(days=14), day + timedelta(days=30)
+    except OverflowError:
+        raise DisplayError("display_window_out_of_range") from None
 
 
 def _card(row, now):
@@ -254,7 +264,7 @@ def _provider(capture, now, limit):
     provider, status, dataset = capture.provider, capture.status, capture.dataset
     source = None if dataset is None else dict(dataset_version=dataset.manifest["dataset_version"],
         snapshot_fingerprint=dataset.fingerprint, cutoff=dataset.manifest["as_of"], generated_at=dataset.manifest["generated_at"])
-    begin, through = now.date() - timedelta(days=14), now.date() + timedelta(days=30)
+    begin, through = _display_window(now.date())
     rows = list(dataset.by_id.values()) if dataset else []
     in_window = [row for row in rows if begin <= utc_time(row.start_time).date() <= through or row.status == "running"]
     in_window.sort(key=lambda row: _sort_match(row, now))
@@ -379,8 +389,7 @@ def _validate_payload(payload, manifest, now):
     window_day = date.fromisoformat(coverage["window_day_utc"])
     if window_day > published.date() or window_day != published.date() and not health["serving_last_good"]:
         raise DisplayError("window_clock_mismatch")
-    begin = window_day - timedelta(days=14)
-    through = window_day + timedelta(days=30)
+    begin, through = _display_window(window_day)
     if coverage["window_from"] != begin.isoformat() or coverage["window_through"] != through.isoformat():
         raise DisplayError("window_mismatch")
     if (coverage["displayed"] != len(payload["cards"]) or coverage["displayed"] > coverage["card_limit"]
@@ -544,6 +553,7 @@ def _build_display(registry, now, limit, previous, schema_version):
     manifest_model, _, _ = _schema_models(schema_version)
     if now is not None:
         now = _clock(now)
+        _display_window(now.date())
     captures = {provider: registry.capture(provider) for provider in PROVIDERS}
     if now is None:
         now = _clock(None)

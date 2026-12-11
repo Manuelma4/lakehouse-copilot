@@ -5,7 +5,7 @@ import hashlib
 import json
 import subprocess
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -407,4 +407,20 @@ def test_invalid_explicit_display_clock_stops_before_capture(tmp_path, clock):
     with pytest.raises(DisplayError, match="aware_clock_required"):
         export_live_display(registry, destination, now=clock)
     assert registry.mock_calls == []
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("clock", [
+    datetime.min.replace(tzinfo=timezone.utc),
+    datetime.max.replace(tzinfo=timezone.utc),
+    datetime.min.replace(tzinfo=timezone(timedelta(hours=1))),
+])
+def test_unrepresentable_display_window_stops_before_capture(tmp_path, clock):
+    from unittest.mock import Mock
+
+    registry = Mock()
+    destination = tmp_path / "display"
+    with pytest.raises(DisplayError, match="display_window_out_of_range"):
+        export_live_display(registry, destination, now=clock)
+    registry.capture.assert_not_called()
     assert not destination.exists()
