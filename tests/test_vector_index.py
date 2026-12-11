@@ -156,3 +156,21 @@ def test_saved_index_refuses_conflicting_model_metadata(tmp_path, monkeypatch, l
 
     assert calls == [False]
     assert index.search("synthetic")[0]["id"] == "docs/notes.md"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_unscaled_saved_vectors_fail_before_query_embedding(tmp_path, monkeypatch, legacy):
+    index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=legacy)
+    if legacy:
+        path = index.state / "vectors.npy"
+        np.save(path, np.load(path, allow_pickle=False) * 2, allow_pickle=False)
+    else:
+        path = index.state / "vectors.npz"
+        with np.load(path, allow_pickle=False) as archive:
+            metadata, vectors = archive["metadata"], archive["vectors"]
+        np.savez(path, metadata=metadata, vectors=vectors * 2)
+
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+    assert calls == [False]
+    assert index.search("synthetic")[0]["id"] == "docs/notes.md"

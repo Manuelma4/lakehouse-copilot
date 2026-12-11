@@ -94,8 +94,11 @@ class Retriever:
         if (not isinstance(meta, dict) or meta.get("ids") != ids
                 or meta.get("fingerprint") != self.fingerprint() or meta.get("model") != model
                 or not isinstance(vectors, np.ndarray) or vectors.shape != (len(ids), 768)
-                or vectors.dtype != np.float32 or not np.isfinite(vectors).all()
-                or not np.any(vectors, axis=1).all()):
+                or vectors.dtype != np.float32 or not np.isfinite(vectors).all()):
+            raise ValueError(message)
+        # Dot products represent cosine similarity only for unit document vectors.
+        squared_lengths = np.einsum("ij,ij->i", vectors, vectors, dtype=np.float64)
+        if not np.allclose(squared_lengths, 1, rtol=1e-5, atol=0):
             raise ValueError(message)
         return vectors
 
