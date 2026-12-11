@@ -536,8 +536,8 @@ def _check_pagination(limit, offset, scope):
 
 class OpenFootballResearch:
     def __init__(self, root):
+        self.payload = validate_research(root)
         self.root = Path(root).resolve()
-        self.payload = validate_research(self.root)
         self.manifest = self.payload["manifest"]
         self.fingerprint = self.payload["snapshot_fingerprint"]
         self.table = pa.Table.from_pylist(self.payload["matches"], schema=gold_schema(self.manifest["research_version"]))

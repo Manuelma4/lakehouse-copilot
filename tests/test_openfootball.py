@@ -273,6 +273,14 @@ def test_resealed_invalid_poll_evidence_is_rejected(package, kind):
         validate_research(package)
 
 
+def test_research_reader_checks_the_configured_root_before_resolving_it(package, tmp_path):
+    alias = tmp_path / "research-link"
+    alias.symlink_to(package, target_is_directory=True)
+    assert OpenFootballResearch(package).manifest["matches"] == 2
+    with pytest.raises(ResearchError, match="Research root symlinks are forbidden"):
+        OpenFootballResearch(alias)
+
+
 def test_research_export_cannot_add_a_file_to_the_input_package(package):
     from arena_copilot.openfootball import write_public_research
 
