@@ -235,8 +235,12 @@ def _row(row, sources, alias_maps, as_of, version=VERSION):
     if offset is not None:
         if (repository != "worldcup.json" or type(offset) is not int or not -840 <= offset <= 840 or wall is None):
             raise ResearchError("Numeric source offset is invalid or outside its reviewed source")
-        derived = datetime.combine(date.fromisoformat(day), time.fromisoformat(wall),
-                                   timezone(timedelta(minutes=offset))).astimezone(timezone.utc)
+        local = datetime.combine(date.fromisoformat(day), time.fromisoformat(wall),
+                                 timezone(timedelta(minutes=offset)))
+        try:
+            derived = local.astimezone(timezone.utc)
+        except OverflowError as error:
+            raise ResearchError("UTC kickoff is outside the supported calendar") from error
         if row["start_time"] != derived.isoformat(timespec="microseconds").replace("+00:00", "Z"):
             raise ResearchError("UTC kickoff differs from the explicit source date/clock/offset")
     elif row["start_time"] is not None:

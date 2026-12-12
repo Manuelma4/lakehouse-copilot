@@ -113,6 +113,23 @@ def test_colliding_normalized_aliases_keep_only_literal_lookup():
     assert _alias_maps(aliases) == (aliases,)
 
 
+@pytest.mark.parametrize(("day", "wall", "offset"), [
+    ("0001-01-01", "00:00", 60),
+    ("9999-12-31", "23:00", -60),
+])
+def test_numeric_kickoff_beyond_utc_calendar_is_a_research_error(tmp_path, day, wall, offset):
+    root = tmp_path / "package"
+    shutil.copytree(default_research(), root)
+    matches = json.loads((root / "matches.json").read_text(encoding="utf-8"))
+    row = next(match for match in matches if match["utc_offset_minutes"] is not None)
+    row.update(source_date=day, local_time=wall, utc_offset_minutes=offset)
+    write_json(root, "matches", matches)
+    seal(root, update_gold=True)
+
+    with pytest.raises(ResearchError, match="UTC kickoff is outside the supported calendar"):
+        validate_research(root)
+
+
 def test_real_package_and_small_subset_preserve_unknown_time_and_score(package):
     research = OpenFootballResearch(package)
     assert len(research.payload["matches"]) == 2
