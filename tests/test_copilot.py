@@ -53,6 +53,27 @@ def test_snapshot_root_resolution_failures_use_snapshot_error(tmp_path, case):
         validate_snapshot(root)
 
 
+def test_canonical_api_snapshot_requires_unique_providers(tmp_path):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    predictions_path = root / "predictions.json"
+    predictions = json.loads(predictions_path.read_text())
+    for prediction in predictions:
+        prediction["data_kind"] = "api"
+    predictions_path.write_text(json.dumps(predictions))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest.update(data_kind="api", providers=["football-data", "pandascore"])
+    manifest["files"]["predictions.json"] = hashlib.sha256(predictions_path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    assert validate_snapshot(root)["providers"] == ["football-data", "pandascore"]
+
+    manifest["providers"].append("football-data")
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="Duplicate provider in snapshot manifest"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("early", [False, True])
 def test_snapshot_generation_cannot_precede_observation_cutoff(tmp_path, early):
     root = tmp_path / "snapshot"

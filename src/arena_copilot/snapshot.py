@@ -71,9 +71,12 @@ def validate_snapshot(root: Path) -> dict:
         cutoff = utc_time(manifest["as_of"])
         if generated < cutoff:
             raise SnapshotError("Snapshot was generated before its observation cutoff")
-        if (manifest["data_kind"] == "synthetic" and manifest["providers"] != ["synthetic"]
-            or manifest["data_kind"] == "api" and (not manifest["providers"]
-                or not set(manifest["providers"]) <= {"football-data", "pandascore"})):
+        providers = manifest["providers"]
+        if len(providers) != len(set(providers)):
+            raise SnapshotError("Duplicate provider in snapshot manifest")
+        if (manifest["data_kind"] == "synthetic" and providers != ["synthetic"]
+            or manifest["data_kind"] == "api" and (not providers
+                or not set(providers) <= {"football-data", "pandascore"})):
             raise SnapshotError("Provider provenance disagrees with data kind")
         files = manifest["files"]
         has_evidence = any(

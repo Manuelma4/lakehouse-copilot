@@ -9,8 +9,8 @@ needs the producer package installed.
 `manifest.json`: `schema_version` (`2.0`), `dataset_version` (16 hexadecimal
 characters), `producer_version`, `generated_at`, `as_of`, `data_kind`
 (`synthetic` or `api`), `providers`, and `files` (relative POSIX path to SHA-256).
-The loader accepts schema version 2.0. Every regular file except the manifest
-must be listed and hashed. Missing listed files and unlisted files both fail
+Provider names must be unique. The loader accepts schema version 2.0. Every
+regular file except the manifest must be listed and hashed. Missing listed files and unlisted files both fail
 validation, even if every required file is present. Symlinks and paths that escape the snapshot are rejected.
 The local loader permits up to 2,000,000 bytes for the manifest and 512,000,000
 bytes for the combined listed files. Checksums detect modification and do not
