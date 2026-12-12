@@ -94,6 +94,25 @@ def test_snapshot_generation_cannot_precede_observation_cutoff(tmp_path, early):
         assert validate_snapshot(root) == manifest
 
 
+@pytest.mark.parametrize("filename", ["manifest.json", "predictions.json"])
+def test_deep_canonical_json_raises_snapshot_error(tmp_path, filename):
+    import sys
+
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    depth = sys.getrecursionlimit() + 100
+    path = root / filename
+    path.write_text("[" * depth + "null" + "]" * depth)
+    if filename != "manifest.json":
+        manifest_path = root / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["files"][filename] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+
+    with pytest.raises(SnapshotError, match="Malformed snapshot payload"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["out-of-range", "array", "null"])
 def test_prediction_checksum_does_not_replace_semantic_validation(tmp_path, case):
     root = tmp_path / "snapshot"
