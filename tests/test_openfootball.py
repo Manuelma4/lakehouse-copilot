@@ -126,6 +126,16 @@ def test_real_package_and_small_subset_preserve_unknown_time_and_score(package):
     assert detail["revisions"][0]["observed_at"].startswith("2026-10-06")
 
 
+def test_search_accepts_equivalent_composed_and_decomposed_text():
+    import unicodedata
+
+    research = OpenFootballResearch(default_research())
+    for search, query in ((research.teams, "Málaga"), (research.competitions, "División"), (research.matches, "Málaga")):
+        composed = search(search=query)
+        assert composed["total"] > 0
+        assert search(search=unicodedata.normalize("NFD", query)) == composed
+
+
 def test_parameterized_api_filters_and_source_dates_apply_before_pagination(package, tmp_path):
     research = OpenFootballResearch(package)
     agent = Copilot(default_fixture(), tmp_path / "agent")

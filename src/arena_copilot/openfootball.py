@@ -590,6 +590,7 @@ class OpenFootballResearch:
 
     def teams(self, search=None, team_type=None, limit=100, offset=0):
         _check_pagination(limit, offset, "team")
+        search = unicodedata.normalize("NFC", search) if search else None
         if team_type not in (None, "club", "national"):
             raise ResearchError("Invalid team type")
         rows = [row for row in self.payload["teams"]
@@ -606,6 +607,7 @@ class OpenFootballResearch:
 
     def competitions(self, *, search=None, region=None, limit=100, offset=0):
         _check_pagination(limit, offset, "competition")
+        search = unicodedata.normalize("NFC", search) if search else None
         rows = [r for r in self.payload["competitions"] if (not region or r["region"] == region)
                 and (not search or search.casefold() in (r["name"] + " " + r["season"]).casefold())]
         return self.envelope(rows[offset:offset + limit], total=len(rows), limit=limit, offset=offset)
@@ -613,6 +615,7 @@ class OpenFootballResearch:
     def matches(self, *, edition_id=None, team_id=None, search=None, result_status=None, source_group=None, round=None,
                 date_from=None, date_to=None, order="desc", limit=25, offset=0):
         _check_pagination(limit, offset, "match")
+        search = unicodedata.normalize("NFC", search) if search else None
         if order not in ("asc", "desc"):
             raise ResearchError("Invalid source-date order")
         start = date.fromisoformat(str(date_from)) if date_from else None
