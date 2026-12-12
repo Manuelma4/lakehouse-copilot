@@ -166,7 +166,8 @@ def _source(row, catalogue, version=VERSION):
             raise ResearchError("World Cup source must use the reviewed pinned commit")
     elif repository != "football.json" or expected.get("team_type", "club") != "club":
         raise ResearchError("National source requires the v2 research contract")
-    return _alias_maps(row.get("team_aliases") or {})
+    aliases = row.get("team_aliases")
+    return _alias_maps({} if aliases is None else aliases)
 
 
 def _alias_maps(aliases):

@@ -130,6 +130,16 @@ def test_numeric_kickoff_beyond_utc_calendar_is_a_research_error(tmp_path, day, 
         validate_research(root)
 
 
+@pytest.mark.parametrize("aliases", [False, 0, "", []])
+def test_resealed_source_rejects_falsy_aliases_that_are_not_mappings(package, aliases):
+    sources = json.loads((package / "sources.json").read_text(encoding="utf-8"))
+    sources[0]["team_aliases"] = aliases
+    write_json(package, "sources", sources)
+    seal(package)
+    with pytest.raises(ResearchError, match="Invalid reviewed alias mapping"):
+        validate_research(package)
+
+
 def test_real_package_and_small_subset_preserve_unknown_time_and_score(package):
     research = OpenFootballResearch(package)
     assert len(research.payload["matches"]) == 2
