@@ -115,9 +115,13 @@ def _finite_json_float(value):
     return parsed
 
 
+def _decode_json(value):
+    return json.loads(value, object_pairs_hook=_object, parse_constant=_reject_nonfinite_json,
+                      parse_float=_finite_json_float)
+
+
 def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_object,
-                      parse_constant=_reject_nonfinite_json, parse_float=_finite_json_float)
+    return _decode_json(path.read_text(encoding="utf-8"))
 
 
 def utc(value):
@@ -507,8 +511,7 @@ def _verify_observations(payload, sources, as_of, version=VERSION):
         ident = (problem["source_id"], problem["sha256"], problem["row_index"], problem["reason"])
         if key not in rejected or rejected[key] <= 0 or ident in problem_ids or utc(problem["observed_at"]) > as_of:
             raise ResearchError("Quarantine lacks source poll evidence")
-        json.loads(problem["raw_json"], object_pairs_hook=_object,
-                   parse_constant=lambda _: (_ for _ in ()).throw(ResearchError("Nonfinite quarantine JSON")))
+        _decode_json(problem["raw_json"])
         problem_ids.add(ident)
         problem_counts[key] += 1
     if any(count > rejected[key] for key, count in problem_counts.items()):

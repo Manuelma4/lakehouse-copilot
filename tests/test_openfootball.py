@@ -270,6 +270,26 @@ def test_resealed_float_score_gold_schema_is_rejected(package):
         validate_research(package)
 
 
+def test_resealed_quarantine_rejects_overflowing_numbers(package):
+    polls = json.loads((package / "polls.json").read_text(encoding="utf-8"))
+    poll = polls[0]
+    poll["quarantined"] = 1
+    write_json(package, "polls", polls)
+    quality = json.loads((package / "quality.json").read_text(encoding="utf-8"))
+    quality["quarantine_rows"] = 1
+    write_json(package, "quality", quality)
+    problem = dict(source_id=poll["source_id"], sha256=poll["sha256"],
+                   row_index=0, reason="Unsupported source row", observed_at=poll["observed_at"])
+    write_json(package, "quarantine", [dict(problem, raw_json='{"amount": 1.25e2}')])
+    seal(package)
+    validate_research(package)
+
+    write_json(package, "quarantine", [dict(problem, raw_json='{"amount": 1e400}')])
+    seal(package)
+    with pytest.raises(ResearchError, match="Nonfinite JSON value"):
+        validate_research(package)
+
+
 @pytest.mark.parametrize("kind", ["quarantine_excess", "unknown_304_archive", "backwards_poll"])
 def test_resealed_invalid_poll_evidence_is_rejected(package, kind):
     polls = json.loads((package / "polls.json").read_text(encoding="utf-8"))
