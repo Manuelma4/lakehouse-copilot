@@ -135,6 +135,27 @@ def test_prediction_checksum_does_not_replace_semantic_validation(tmp_path, case
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("change", [
+    {"summary": {}},
+    {"summary": {"valid_events": 3, "quarantined": True, "last_run_status": "succeeded"}},
+    {"summary": {"valid_events": -1, "quarantined": 0, "last_run_status": "succeeded"}},
+    {"summary": {"valid_events": 1, "quarantined": 0, "last_run_status": " "}},
+    {"checks": [{"rule": "identity", "table": "bronze_events", "passed": "3", "failed": 0, "severity": "warning"}]},
+])
+def test_resealed_canonical_quality_still_needs_typed_counts(tmp_path, change):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "quality.json"
+    quality = json.loads(path.read_text())
+    path.write_text(json.dumps({**quality, **change}))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="Invalid canonical quality"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("model", [None, "", "   ", 7])
 def test_canonical_forecasts_require_model_provenance(tmp_path, model):
     root = tmp_path / "snapshot"

@@ -65,6 +65,24 @@ def _read_json(path, label):
         raise SnapshotError("Malformed snapshot payload") from error
 
 
+def _validate_quality(root):
+    quality = _read_json(root / "quality.json", "snapshot quality")
+    if not isinstance(quality, dict):
+        raise SnapshotError("Invalid canonical quality document")
+    summary, checks = quality.get("summary"), quality.get("checks")
+    if (not isinstance(summary, dict) or not isinstance(summary.get("last_run_status"), str)
+            or not summary["last_run_status"].strip()
+            or any(type(summary.get(key)) is not int or summary[key] < 0 for key in ("valid_events", "quarantined"))):
+        raise SnapshotError("Invalid canonical quality summary")
+    if not isinstance(checks, list) or any(
+        not isinstance(row, dict)
+        or any(not isinstance(row.get(key), str) or not row[key].strip() for key in ("rule", "table", "severity"))
+        or any(type(row.get(key)) is not int or row[key] < 0 for key in ("passed", "failed"))
+        for row in checks
+    ):
+        raise SnapshotError("Invalid canonical quality checks")
+
+
 def validate_snapshot(root: Path) -> dict:
     try:
         root = Path(root).resolve(strict=True)
@@ -130,6 +148,7 @@ def validate_snapshot(root: Path) -> dict:
                     raise SnapshotError(f"Unusable snapshot document: {name}")
                 del document
             del contents
+        _validate_quality(root)
         team_fields = ("team_a_id", "team_a", "team_b_id", "team_b")
         match_fields = ["match_id", "sport", "competition", *team_fields, "status", "start_time",
                         "observed_at", "completed_at", "score_a", "score_b", "best_of"]
