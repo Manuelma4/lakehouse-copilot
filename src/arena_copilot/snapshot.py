@@ -149,6 +149,14 @@ def validate_snapshot(root: Path) -> dict:
                 del document
             del contents
         _validate_quality(root)
+        lineage = _read_json(root / "lineage.json", "snapshot lineage")
+        if not isinstance(lineage, list) or any(
+            not isinstance(edge, dict)
+            or any(not isinstance(edge.get(key), str) or not edge[key].strip()
+                   for key in ("source", "target", "transformation"))
+            for edge in lineage
+        ):
+            raise SnapshotError("Invalid canonical lineage edges")
         team_fields = ("team_a_id", "team_a", "team_b_id", "team_b")
         match_fields = ["match_id", "sport", "competition", *team_fields, "status", "start_time",
                         "observed_at", "completed_at", "score_a", "score_b", "best_of"]

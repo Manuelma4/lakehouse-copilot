@@ -135,6 +135,25 @@ def test_prediction_checksum_does_not_replace_semantic_validation(tmp_path, case
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("lineage", [
+    {"source": "bronze_events"},
+    [None],
+    [{"source": "bronze_events", "target": "matches", "transformation": " "}],
+    [{"source": "bronze_events", "target": 7, "transformation": "validated revisions"}],
+])
+def test_resealed_canonical_lineage_requires_complete_edges(tmp_path, lineage):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "lineage.json"
+    path.write_text(json.dumps(lineage))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="Invalid canonical lineage"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("change", [
     {"summary": {}},
     {"summary": {"valid_events": 3, "quarantined": True, "last_run_status": "succeeded"}},
