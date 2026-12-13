@@ -135,6 +135,22 @@ def test_prediction_checksum_does_not_replace_semantic_validation(tmp_path, case
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("model", [None, "", "   ", 7])
+def test_canonical_forecasts_require_model_provenance(tmp_path, model):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "predictions.json"
+    forecasts = json.loads(path.read_text())
+    forecasts[0]["model"] = model
+    path.write_text(json.dumps(forecasts))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"]["predictions.json"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="Prediction model must be a nonblank string"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["identical", "conflicting", "object", "distinct", "empty"])
 def test_prediction_set_matches_snapshot_contract(tmp_path, case):
     root = tmp_path / "snapshot"

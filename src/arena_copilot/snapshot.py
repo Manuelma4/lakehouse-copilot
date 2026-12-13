@@ -250,6 +250,9 @@ def validate_snapshot(root: Path) -> dict:
                 raise SnapshotError("Duplicate prediction for canonical match")
             if prediction["sport"] not in ("football", "valorant"):
                 raise SnapshotError("Prediction sport is unsupported")
+            model = prediction.get("model")
+            if not isinstance(model, str) or not model.strip():
+                raise SnapshotError("Prediction model must be a nonblank string")
             probs = prediction["probabilities"]
             classes = {"a", "b", "draw"} if prediction["sport"] == "football" else {"a", "b"}
             if (not isinstance(probs, dict) or set(probs) != classes
