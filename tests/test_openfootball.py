@@ -300,6 +300,30 @@ def test_resealed_quarantine_rejects_overflowing_numbers(package):
         validate_research(package)
 
 
+@pytest.mark.parametrize("reuse_current", [True, False])
+def test_304_validates_current_source_archive_after_a_new_collection(package, reuse_current):
+    polls = json.loads((package / "polls.json").read_text())
+    first = polls[0]
+    start = datetime.fromisoformat(first["observed_at"].replace("Z", "+00:00"))
+    new_sha = "f" * 64
+    assert new_sha != first["sha256"]
+    changed = dict(first, poll_id=first["poll_id"] + 1, sha256=new_sha, changed=0, quarantined=0,
+                   observed_at=(start + timedelta(seconds=1)).isoformat())
+    last = dict(changed, poll_id=changed["poll_id"] + 1, status="not_modified",
+                sha256=new_sha if reuse_current else first["sha256"],
+                observed_at=(start + timedelta(seconds=2)).isoformat())
+    write_json(package, "polls", [first, changed, last])
+    manifest = json.loads((package / "manifest.json").read_text())
+    manifest.update(as_of=last["observed_at"], generated_at=last["observed_at"])
+    write_json(package, "manifest", manifest)
+    seal(package)
+    if reuse_current:
+        assert validate_research(package)["manifest"]["as_of"] == last["observed_at"]
+    else:
+        with pytest.raises(ResearchError, match="304 poll does not reference the current source archive"):
+            validate_research(package)
+
+
 @pytest.mark.parametrize("kind", ["quarantine_excess", "unknown_304_archive", "backwards_poll"])
 def test_resealed_invalid_poll_evidence_is_rejected(package, kind):
     polls = json.loads((package / "polls.json").read_text(encoding="utf-8"))

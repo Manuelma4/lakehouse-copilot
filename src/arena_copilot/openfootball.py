@@ -462,7 +462,7 @@ def _verify_observations(payload, sources, as_of, version=VERSION):
         raise ResearchError("Invalid or unbounded source poll evidence")
     audit = Counter()
     poll_ids, poll_sources, times = set(), set(), []
-    rejected, archives, previous = Counter(), set(), {}
+    rejected, current_archives, previous = Counter(), {}, {}
     if any(not isinstance(p, dict) or type(p.get("poll_id")) is not int for p in polls):
         raise ResearchError("Invalid poll audit record")
     ordered_polls = sorted(polls, key=lambda p: p["poll_id"])
@@ -484,11 +484,13 @@ def _verify_observations(payload, sources, as_of, version=VERSION):
         if poll["source_id"] in previous and instant < previous[poll["source_id"]]:
             raise ResearchError("Source poll observations move backwards")
         previous[poll["source_id"]] = instant
-        archive = (poll["source_id"], poll["sha256"])
-        if poll["status"] == "not_modified" and archive not in archives:
-            raise ResearchError("A 304 poll has no previously collected archive checksum")
+        source_id = poll["source_id"]
         if poll["status"] == "collected":
-            archives.add(archive)
+            current_archives[source_id] = poll["sha256"]
+        elif source_id not in current_archives:
+            raise ResearchError("A 304 poll has no previously collected archive checksum")
+        elif poll["sha256"] != current_archives[source_id]:
+            raise ResearchError("A 304 poll does not reference the current source archive")
         times.append(instant)
         audit[(poll["source_id"], poll["observed_at"], poll["sha256"])] += poll["changed"]
         rejected[(poll["source_id"], poll["observed_at"], poll["sha256"])] += poll["quarantined"]
