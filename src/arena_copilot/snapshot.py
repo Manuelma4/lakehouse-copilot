@@ -164,6 +164,8 @@ def _validate_model_report(root):
                     if (type(value) not in (int, float) or not 0 <= value < float("inf")
                             or (upper is not None and value > upper)):
                         raise SnapshotError(f"Invalid canonical model metric: {name}")
+            if comparison["model"]["samples"] != comparison["frequency_baseline"]["samples"]:
+                raise SnapshotError(f"Mismatched canonical model comparison sample counts for {sport} {split}")
 
 
 def validate_snapshot(root: Path) -> dict:

@@ -241,6 +241,22 @@ def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("split", ["test", "validation"])
+def test_canonical_model_comparison_requires_matching_sample_counts(tmp_path, split):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    report["sports"]["football"][split]["frequency_baseline"]["samples"] += 1
+    path.write_text(json.dumps(report))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="canonical model comparison sample counts"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("lineage", [
     {"source": "bronze_events"},
     [None],
