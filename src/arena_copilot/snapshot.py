@@ -140,6 +140,32 @@ def _validate_catalog_schemas(root, tables, schemas, files):
             raise SnapshotError(f"Declared canonical catalog primary key disagrees with {name} identity")
 
 
+def _validate_model_report(root):
+    report = _read_json(root / "model_report.json", "snapshot model report")
+    if not isinstance(report, dict) or not isinstance(report.get("sports", {}), dict):
+        raise SnapshotError("Invalid canonical model report")
+    for sport, card in report.get("sports", {}).items():
+        if (sport not in {"football", "valorant"} or not isinstance(card, dict) or "sport" in card
+                or not isinstance(card.get("status"), str) or not card["status"].strip()):
+            raise SnapshotError("Invalid canonical model card")
+        if card["status"] == "evaluated" and "test" not in card:
+            raise SnapshotError("Missing canonical model test results")
+        for split in ("validation", "test"):
+            if split not in card:
+                continue
+            comparison = card[split]
+            for role in ("model", "frequency_baseline"):
+                metrics = comparison.get(role) if isinstance(comparison, dict) else None
+                if (not isinstance(metrics, dict) or type(metrics.get("samples")) is not int
+                        or metrics["samples"] <= 0):
+                    raise SnapshotError("Invalid canonical model metric samples")
+                for name, upper in (("accuracy", 1), ("log_loss", None), ("multiclass_brier", None)):
+                    value = metrics.get(name)
+                    if (type(value) not in (int, float) or not 0 <= value < float("inf")
+                            or (upper is not None and value > upper)):
+                        raise SnapshotError(f"Invalid canonical model metric: {name}")
+
+
 def validate_snapshot(root: Path) -> dict:
     try:
         root = Path(root).resolve(strict=True)
@@ -207,6 +233,7 @@ def validate_snapshot(root: Path) -> dict:
             del contents
         _validate_quality(root)
         _validate_incidents(root)
+        _validate_model_report(root)
         catalog = _validate_catalog(root)
         lineage = _read_json(root / "lineage.json", "snapshot lineage")
         if not isinstance(lineage, list) or any(

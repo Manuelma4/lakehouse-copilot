@@ -210,6 +210,37 @@ def test_canonical_catalog_agrees_with_its_parquet_schema(tmp_path, case):
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["empty", "object", "sports_array", "duplicate_sport", "missing_baseline", "string_loss"])
+def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    card = report["sports"]["football"]
+    if case == "empty":
+        report = {"status": "unavailable"}
+    elif case == "object":
+        report = [report]
+    elif case == "sports_array":
+        report["sports"] = []
+    elif case == "duplicate_sport":
+        card["sport"] = "football"
+    elif case == "missing_baseline":
+        del card["test"]["frequency_baseline"]
+    else:
+        card["test"]["model"]["log_loss"] = "1.5"
+    path.write_text(json.dumps(report))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if case == "empty":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="canonical model"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("lineage", [
     {"source": "bronze_events"},
     [None],
