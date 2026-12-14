@@ -94,6 +94,21 @@ def test_corrupt_embedding_bundle_is_rejected_before_query_embed(tmp_path, monke
     assert calls == [False]
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_unreadable_metadata_never_queries_the_embedding_service(tmp_path, monkeypatch, legacy):
+    index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=legacy)
+
+    def decode(_content, **_kwargs):
+        raise RecursionError("metadata parser depth limit")
+
+    monkeypatch.setattr("arena_copilot.retrieval.json.loads", decode)
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+
+    assert calls == [False]
+    assert index.search("synthetic")[0]["id"] == "docs/notes.md"
+
+
 @pytest.mark.parametrize('legacy', [False, True])
 def test_zero_saved_vector_fails_before_embedding_the_query(tmp_path, monkeypatch, legacy):
     index, calls = sample_vector_index(tmp_path, monkeypatch, legacy=legacy)
