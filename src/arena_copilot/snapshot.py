@@ -100,6 +100,29 @@ def _validate_incidents(root):
         seen.add(incident_id)
 
 
+def _validate_catalog(root):
+    tables = _read_json(root / "catalog.json", "snapshot catalog")
+    if not isinstance(tables, list):
+        raise SnapshotError("Invalid canonical catalog document")
+    names = set()
+    for table in tables:
+        if (not isinstance(table, dict) or not isinstance(table.get("description"), str)
+                or any(not isinstance(table.get(key), str) or not table[key].strip() for key in ("name", "layer"))
+                or not isinstance(table.get("columns"), list)):
+            raise SnapshotError("Invalid canonical catalog table")
+        if table["name"] in names:
+            raise SnapshotError("Duplicate canonical catalog table name")
+        names.add(table["name"])
+        columns = set()
+        for column in table["columns"]:
+            if (not isinstance(column, dict) or not isinstance(column.get("description"), str)
+                    or any(not isinstance(column.get(key), str) or not column[key].strip() for key in ("name", "type"))):
+                raise SnapshotError("Invalid canonical catalog column")
+            if column["name"] in columns:
+                raise SnapshotError("Duplicate canonical catalog column name")
+            columns.add(column["name"])
+
+
 def validate_snapshot(root: Path) -> dict:
     try:
         root = Path(root).resolve(strict=True)
@@ -167,6 +190,7 @@ def validate_snapshot(root: Path) -> dict:
             del contents
         _validate_quality(root)
         _validate_incidents(root)
+        _validate_catalog(root)
         lineage = _read_json(root / "lineage.json", "snapshot lineage")
         if not isinstance(lineage, list) or any(
             not isinstance(edge, dict)

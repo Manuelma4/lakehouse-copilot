@@ -163,6 +163,31 @@ def test_canonical_incident_records_match_the_quality_api_contract(tmp_path, cas
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["object", "missing_columns", "duplicate_tables", "invalid_column", "duplicate_columns"])
+def test_canonical_catalog_has_readable_table_and_column_schemas(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "catalog.json"
+    tables = json.loads(path.read_text())
+    if case == "object":
+        tables = tables[0]
+    elif case == "missing_columns":
+        del tables[0]["columns"]
+    elif case == "duplicate_tables":
+        tables.append(tables[0])
+    elif case == "invalid_column":
+        tables[0]["columns"][0]["type"] = None
+    else:
+        tables[0]["columns"].append(tables[0]["columns"][0])
+    path.write_text(json.dumps(tables))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="canonical catalog"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("lineage", [
     {"source": "bronze_events"},
     [None],
