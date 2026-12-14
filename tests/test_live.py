@@ -51,7 +51,10 @@ def publish(base, provider="football-data", rows=None, *, manifest_changes=None)
     directory.mkdir(parents=True)
     for name, payload in {
         "catalog.json": [], "metrics.json": {}, "lineage.json": [],
-        "quality.json": {"summary": {"valid_events": len(rows), "quarantined": 0}},
+        "quality.json": {
+            "summary": {"valid_events": len(rows), "quarantined": 0, "last_run_status": "succeeded"},
+            "checks": [],
+        },
         "incidents.json": [], "predictions.json": [],
         "model_report.json": {"status": "unavailable", "data_kind": "api", "test_only": True},
     }.items():
