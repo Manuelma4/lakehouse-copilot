@@ -135,6 +135,34 @@ def test_prediction_checksum_does_not_replace_semantic_validation(tmp_path, case
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["empty", "object", "duplicate", "missing", "boolean", "zero"])
+def test_canonical_incident_records_match_the_quality_api_contract(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "incidents.json"
+    incidents = json.loads(path.read_text())
+    if case == "empty":
+        incidents.clear()
+    elif case == "object":
+        incidents = incidents[0]
+    elif case == "duplicate":
+        incidents.append(incidents[0])
+    elif case == "missing":
+        del incidents[0]["incident_id"]
+    else:
+        incidents[0]["event_count"] = True if case == "boolean" else 0
+    path.write_text(json.dumps(incidents))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if case == "empty":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="canonical incident"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("lineage", [
     {"source": "bronze_events"},
     [None],

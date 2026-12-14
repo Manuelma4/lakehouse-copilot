@@ -83,6 +83,23 @@ def _validate_quality(root):
         raise SnapshotError("Invalid canonical quality checks")
 
 
+def _validate_incidents(root):
+    incidents = _read_json(root / "incidents.json", "snapshot incidents")
+    if not isinstance(incidents, list):
+        raise SnapshotError("Invalid canonical incidents document")
+    seen = set()
+    required_text = ("incident_id", "rule", "table", "severity", "description", "status", "remediation")
+    for incident in incidents:
+        if (not isinstance(incident, dict)
+                or any(not isinstance(incident.get(key), str) or not incident[key].strip() for key in required_text)
+                or type(incident.get("event_count")) is not int or incident["event_count"] <= 0):
+            raise SnapshotError("Invalid canonical incident record")
+        incident_id = incident["incident_id"]
+        if incident_id in seen:
+            raise SnapshotError("Duplicate canonical incident ID")
+        seen.add(incident_id)
+
+
 def validate_snapshot(root: Path) -> dict:
     try:
         root = Path(root).resolve(strict=True)
@@ -149,6 +166,7 @@ def validate_snapshot(root: Path) -> dict:
                 del document
             del contents
         _validate_quality(root)
+        _validate_incidents(root)
         lineage = _read_json(root / "lineage.json", "snapshot lineage")
         if not isinstance(lineage, list) or any(
             not isinstance(edge, dict)
