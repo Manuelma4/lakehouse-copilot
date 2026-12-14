@@ -121,6 +121,23 @@ def _validate_catalog(root):
             if column["name"] in columns:
                 raise SnapshotError("Duplicate canonical catalog column name")
             columns.add(column["name"])
+    return tables
+
+
+def _validate_catalog_schemas(root, tables, schemas, files):
+    primary_keys = {"matches": ["match_id"], "team_stats": ["sport", "team_id"],
+                    "match_history": ["match_id", "revision"]}
+    for table in tables:
+        name = table["name"]
+        parquet = f"gold/{name}.parquet"
+        if name not in primary_keys or parquet not in files:
+            continue
+        schema = schemas[name] if name in schemas else pq.read_schema(root / parquet)
+        columns = {column["name"]: column["type"] for column in table["columns"]}
+        if table["layer"] != "gold" or columns != {field.name: str(field.type) for field in schema}:
+            raise SnapshotError(f"Declared canonical catalog schema disagrees with {name} Parquet")
+        if "primary_key" in table and table["primary_key"] != primary_keys[name]:
+            raise SnapshotError(f"Declared canonical catalog primary key disagrees with {name} identity")
 
 
 def validate_snapshot(root: Path) -> dict:
@@ -190,7 +207,7 @@ def validate_snapshot(root: Path) -> dict:
             del contents
         _validate_quality(root)
         _validate_incidents(root)
-        _validate_catalog(root)
+        catalog = _validate_catalog(root)
         lineage = _read_json(root / "lineage.json", "snapshot lineage")
         if not isinstance(lineage, list) or any(
             not isinstance(edge, dict)
@@ -206,12 +223,12 @@ def validate_snapshot(root: Path) -> dict:
         aggregate_scores = ("score_for", "score_against")
         aggregate_fields = (*outcome_fields, *aggregate_scores)
         team_stat_fields = ["sport", "team_id", "team_name", "matches", "win_rate", "last_match_at", *aggregate_fields]
-        for table, columns in {
-            "matches": set(match_fields),
-            "team_stats": set(team_stat_fields),
-        }.items():
-            if not columns <= set(pq.read_schema(root / f"gold/{table}.parquet").names):
+        schemas = {}
+        for table, columns in {"matches": set(match_fields), "team_stats": set(team_stat_fields)}.items():
+            schema = pq.read_schema(root / f"gold/{table}.parquet")
+            if not columns <= set(schema.names):
                 raise SnapshotError(f"Invalid {table} table schema")
+            schemas[table] = schema
         team_totals = {}
         team_names = {}
         team_completions = {}
@@ -345,6 +362,7 @@ def validate_snapshot(root: Path) -> dict:
             if latest_result is not None and utc_time(latest_result) > cutoff:
                 raise SnapshotError("Prediction feature evidence uses a result after the observation cutoff")
             prediction_ids.add(match_id)
+        _validate_catalog_schemas(root, catalog, schemas, files)
         return manifest
     except SnapshotError:
         raise

@@ -188,6 +188,28 @@ def test_canonical_catalog_has_readable_table_and_column_schemas(tmp_path, case)
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["missing_column", "stale_type", "wrong_primary_key"])
+def test_canonical_catalog_agrees_with_its_parquet_schema(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "catalog.json"
+    tables = json.loads(path.read_text())
+    matches = next(row for row in tables if row["name"] == "matches")
+    if case == "missing_column":
+        matches["columns"].pop()
+    elif case == "stale_type":
+        matches["columns"][0]["type"] = "bool"
+    else:
+        matches["primary_key"] = ["team_a_id"]
+    path.write_text(json.dumps(tables))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="canonical catalog"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("lineage", [
     {"source": "bronze_events"},
     [None],
