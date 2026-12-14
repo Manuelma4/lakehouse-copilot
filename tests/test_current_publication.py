@@ -231,6 +231,17 @@ def test_selector_contract_future_scope_and_path_boundaries(tmp_path, change):
     assert captured.selection_mode == "paired"
 
 
+@pytest.mark.parametrize(("field", "stamp"), [
+    ("collected_at", "0001-01-01T00:00:00+01:00"),
+    ("selected_at", "9999-12-31T23:59:59-01:00"),
+])
+def test_selector_reports_unrepresentable_utc_instant(tmp_path, field, stamp):
+    package = calendar(tmp_path)
+    selector = select(tmp_path, package, **{field: stamp})
+    with pytest.raises(PairError, match="invalid_publication_contract"):
+        parse_publication(canonical(selector), "pandascore", NOW)
+
+
 def test_selector_hashes_original_decoded_fields_before_timestamp_normalization(tmp_path):
     package = calendar(tmp_path)
     value = select(tmp_path, package, collected_at="2026-10-06T15:59:10+02:00",

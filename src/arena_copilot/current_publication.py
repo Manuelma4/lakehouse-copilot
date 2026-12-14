@@ -73,7 +73,10 @@ def utc(value):
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("Aware UTC timestamp required")
-    return parsed.astimezone(timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except OverflowError as error:
+        raise ValueError("Timestamp cannot be represented in UTC") from error
 
 
 def stamp(value):
