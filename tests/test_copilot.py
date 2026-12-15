@@ -447,6 +447,38 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["missing", "at_kickoff", "after_observation", "unfinished", "offset"])
+def test_match_history_completion_is_known_at_observation(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    name = "gold/match_history.parquet"
+    path = root / name
+    table = pq.read_table(path)
+    rows = table.to_pylist()
+    finished = next(row for row in rows if row["status"] == "finished")
+    observed = datetime.fromisoformat(finished["observed_at"])
+    if case == "missing":
+        finished["completed_at"] = None
+    elif case == "at_kickoff":
+        finished["completed_at"] = finished["start_time"]
+    elif case == "after_observation":
+        finished["completed_at"] = (observed + timedelta(microseconds=1)).isoformat()
+    elif case == "unfinished":
+        finished["status"] = "running"
+    else:
+        finished["completed_at"] = observed.astimezone(timezone(timedelta(hours=2))).isoformat()
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if case == "offset":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="match history completion"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("clock_order", ["backwards", "equal", "increasing"])
 def test_match_history_clock_increases_with_revision(tmp_path, clock_order):
     root = tmp_path / "snapshot"
@@ -455,13 +487,16 @@ def test_match_history_clock_increases_with_revision(tmp_path, clock_order):
     path = root / name
     table = pq.read_table(path)
     rows = table.to_pylist()
-    match_id = next(row["match_id"] for row in rows if row["revision"] == 2)
+    cutoff = datetime.fromisoformat(json.loads((root / "manifest.json").read_text())["as_of"])
+    match_id = next(row["match_id"] for row in rows if row["revision"] == 2
+                    and datetime.fromisoformat(row["observed_at"]) < cutoff)
     versions = sorted((row for row in rows if row["match_id"] == match_id), key=lambda row: row["revision"])
     first, second = versions[:2]
+    # Move the first observation later so each result is still known when observed.
     if clock_order == "backwards":
-        first["observed_at"], second["observed_at"] = second["observed_at"], first["observed_at"]
+        first["observed_at"] = (datetime.fromisoformat(second["observed_at"]) + timedelta(microseconds=1)).isoformat()
     elif clock_order == "equal":
-        second["observed_at"] = first["observed_at"]
+        first["observed_at"] = second["observed_at"]
     # Physical row order does not determine the timeline.
     pq.write_table(pa.Table.from_pylist(list(reversed(rows)), schema=table.schema), path)
     manifest_path = root / "manifest.json"

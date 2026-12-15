@@ -141,7 +141,7 @@ def _validate_catalog_schemas(root, tables, schemas, files):
 
 
 def _validate_match_history(path, schema, matches, cutoff):
-    fields = ["match_id", "revision", "sport", "observed_at"]
+    fields = ["match_id", "revision", "sport", "observed_at", "status", "start_time", "completed_at"]
     if not set(fields) <= set(schema.names):
         raise SnapshotError("Invalid match history schema")
     observations = defaultdict(dict)
@@ -164,6 +164,16 @@ def _validate_match_history(path, schema, matches, cutoff):
                 raise SnapshotError("Invalid match history observation") from error
             if observed > cutoff:
                 raise SnapshotError("Invalid match history observation exceeds the snapshot cutoff")
+            if row["status"] == "finished":
+                try:
+                    start = utc_time(row["start_time"])
+                    completed = utc_time(row["completed_at"])
+                except ValueError as error:
+                    raise SnapshotError("Invalid match history completion") from error
+                if not start < completed <= observed:
+                    raise SnapshotError("Invalid match history completion")
+            elif row["completed_at"] is not None:
+                raise SnapshotError("Invalid match history completion for unfinished match")
             revisions[revision] = observed
     for revisions in observations.values():
         ordered = [observed for _, observed in sorted(revisions.items())]
