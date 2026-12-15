@@ -144,7 +144,7 @@ def _validate_match_history(path, schema, matches, cutoff):
     fields = ["match_id", "revision", "sport", "observed_at"]
     if not set(fields) <= set(schema.names):
         raise SnapshotError("Invalid match history schema")
-    seen = set()
+    observations = defaultdict(dict)
     for batch in pq.ParquetFile(path).iter_batches(columns=fields):
         for row in batch.to_pylist():
             match_id, revision = row["match_id"], row["revision"]
@@ -152,10 +152,9 @@ def _validate_match_history(path, schema, matches, cutoff):
                 or type(revision) is not int or revision < 1
                 or row["sport"] != matches[match_id]["sport"]):
                 raise SnapshotError("Invalid match history identity")
-            key = (match_id, revision)
-            if key in seen:
+            revisions = observations[match_id]
+            if revision in revisions:
                 raise SnapshotError("Duplicate match history revision")
-            seen.add(key)
             observed_at = row["observed_at"]
             if not isinstance(observed_at, str):
                 raise SnapshotError("Invalid match history observation")
@@ -165,6 +164,11 @@ def _validate_match_history(path, schema, matches, cutoff):
                 raise SnapshotError("Invalid match history observation") from error
             if observed > cutoff:
                 raise SnapshotError("Invalid match history observation exceeds the snapshot cutoff")
+            revisions[revision] = observed
+    for revisions in observations.values():
+        ordered = [observed for _, observed in sorted(revisions.items())]
+        if any(before >= after for before, after in zip(ordered, ordered[1:])):
+            raise SnapshotError("Canonical match history observations must increase with revision")
 
 
 def _validate_model_report(root):
