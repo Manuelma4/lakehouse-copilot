@@ -403,6 +403,30 @@ def test_forecast_names_and_kickoff_agree_with_canonical_match(tmp_path, case):
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["valid", "duplicate_revision", "future_observation"])
+def test_match_history_validates_revision_identity_and_observation(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    name = "gold/match_history.parquet"
+    path = root / name
+    table = pq.read_table(path)
+    rows = table.to_pylist()
+    if case == "duplicate_revision":
+        rows.append(dict(rows[0]))
+    elif case == "future_observation":
+        rows[0]["observed_at"] = "2099-01-01T00:00:00Z"
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if case == "valid":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="match history"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize(("case", "error"), [
     ("identical", "Duplicate canonical match identity"),
     ("conflicting", "Duplicate canonical match identity"),

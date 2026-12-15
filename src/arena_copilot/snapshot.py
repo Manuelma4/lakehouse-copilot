@@ -140,6 +140,33 @@ def _validate_catalog_schemas(root, tables, schemas, files):
             raise SnapshotError(f"Declared canonical catalog primary key disagrees with {name} identity")
 
 
+def _validate_match_history(path, schema, matches, cutoff):
+    fields = ["match_id", "revision", "sport", "observed_at"]
+    if not set(fields) <= set(schema.names):
+        raise SnapshotError("Invalid match history schema")
+    seen = set()
+    for batch in pq.ParquetFile(path).iter_batches(columns=fields):
+        for row in batch.to_pylist():
+            match_id, revision = row["match_id"], row["revision"]
+            if (not isinstance(match_id, str) or match_id not in matches
+                or type(revision) is not int or revision < 1
+                or row["sport"] != matches[match_id]["sport"]):
+                raise SnapshotError("Invalid match history identity")
+            key = (match_id, revision)
+            if key in seen:
+                raise SnapshotError("Duplicate match history revision")
+            seen.add(key)
+            observed_at = row["observed_at"]
+            if not isinstance(observed_at, str):
+                raise SnapshotError("Invalid match history observation")
+            try:
+                observed = utc_time(observed_at)
+            except ValueError as error:
+                raise SnapshotError("Invalid match history observation") from error
+            if observed > cutoff:
+                raise SnapshotError("Invalid match history observation exceeds the snapshot cutoff")
+
+
 def _validate_model_report(root):
     report = _read_json(root / "model_report.json", "snapshot model report")
     if not isinstance(report, dict) or not isinstance(report.get("sports", {}), dict):
@@ -391,6 +418,10 @@ def validate_snapshot(root: Path) -> dict:
             if latest_result is not None and utc_time(latest_result) > cutoff:
                 raise SnapshotError("Prediction feature evidence uses a result after the observation cutoff")
             prediction_ids.add(match_id)
+        if "gold/match_history.parquet" in files:
+            history_path = root / "gold/match_history.parquet"
+            schemas["match_history"] = pq.read_schema(history_path)
+            _validate_match_history(history_path, schemas["match_history"], matches, cutoff)
         _validate_catalog_schemas(root, catalog, schemas, files)
         return manifest
     except SnapshotError:
