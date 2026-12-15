@@ -190,7 +190,8 @@ def _validate_model_report(root):
                 if (not isinstance(metrics, dict) or type(metrics.get("samples")) is not int
                         or metrics["samples"] <= 0):
                     raise SnapshotError("Invalid canonical model metric samples")
-                for name, upper in (("accuracy", 1), ("log_loss", None), ("multiclass_brier", None)):
+                # Arena sums squared class errors. Two distinct one-hot vectors have squared distance 2.
+                for name, upper in (("accuracy", 1), ("log_loss", None), ("multiclass_brier", 2)):
                     value = metrics.get(name)
                     if (type(value) not in (int, float) or not 0 <= value < float("inf")
                             or (upper is not None and value > upper)):

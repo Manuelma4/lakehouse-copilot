@@ -241,6 +241,26 @@ def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("role", ["model", "frequency_baseline"])
+@pytest.mark.parametrize("value", [2.0, 2.01])
+def test_multiclass_brier_bound_for_one_hot_outcomes(tmp_path, role, value):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    report["sports"]["football"]["test"][role]["multiclass_brier"] = value
+    path.write_text(json.dumps(report))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if value == 2:
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="multiclass_brier"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("split", ["test", "validation"])
 def test_canonical_model_comparison_requires_matching_sample_counts(tmp_path, split):
     root = tmp_path / "snapshot"
