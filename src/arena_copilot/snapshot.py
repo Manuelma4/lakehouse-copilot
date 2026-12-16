@@ -172,8 +172,8 @@ def _validate_match_history(path, schema, matches, cutoff):
                 raise SnapshotError("Invalid match history identity")
             if row["status"] not in ("scheduled", "running", "finished", "cancelled", "postponed"):
                 raise SnapshotError("Invalid match history status")
-            if (any(not isinstance(row[key], str) or not row[key] for key in (*participants, "competition"))
-                    or row["team_a_id"] == row["team_b_id"]):
+            if (any(not isinstance(row[key], str) or not row[key].strip() for key in (*participants, "competition"))
+                    or any(row[key] != matches[match_id][key] for key in ("team_a_id", "team_b_id"))):
                 raise SnapshotError("Invalid match history participants or competition")
             revisions = observations[match_id]
             if revision in revisions:
@@ -364,11 +364,11 @@ def validate_snapshot(root: Path) -> dict:
             if (not isinstance(match_id, str) or not match_id or match["sport"] not in ("football", "valorant")
                 or match["status"] not in ("scheduled", "running", "finished", "cancelled", "postponed")):
                 raise SnapshotError("Invalid canonical match identity, sport or status")
-            if not isinstance(match["competition"], str) or not match["competition"]:
+            if not isinstance(match["competition"], str) or not match["competition"].strip():
                 raise SnapshotError("Invalid canonical match competition")
             if match_id in matches:
                 raise SnapshotError("Duplicate canonical match identity")
-            if (any(not isinstance(match[field], str) or not match[field] for field in team_fields)
+            if (any(not isinstance(match[field], str) or not match[field].strip() for field in team_fields)
                 or match["team_a_id"] == match["team_b_id"]):
                 raise SnapshotError("Invalid canonical match teams")
             if match["status"] == "finished" and any(

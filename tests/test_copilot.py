@@ -446,6 +446,7 @@ def test_forecast_names_and_kickoff_agree_with_canonical_match(tmp_path, case):
 
 @pytest.mark.parametrize("case", [
     "valid", "duplicate_revision", "future_observation", "status", "negative", "missing", "teams", "competition",
+    "blank_competition", "blank_name", "blank_id", "swapped", "replacement", "renamed",
 ])
 def test_match_history_validates_revision_identity_and_observation(tmp_path, case):
     root = tmp_path / "snapshot"
@@ -465,6 +466,18 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
         result["team_b_id"] = result["team_a_id"]
     elif case == "competition":
         result["competition"] = ""
+    elif case == "blank_competition":
+        result["competition"] = " "
+    elif case == "blank_name":
+        result["team_a"] = "\t"
+    elif case == "blank_id":
+        result["team_b_id"] = " "
+    elif case == "swapped":
+        result["team_a_id"], result["team_b_id"] = result["team_b_id"], result["team_a_id"]
+    elif case == "replacement":
+        result["team_a_id"] = "another-club"
+    elif case == "renamed":
+        result["team_a"] = "Previous club name"
     elif case == "duplicate_revision":
         rows.append(dict(rows[0]))
     elif case == "future_observation":
@@ -474,7 +487,7 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
     manifest = json.loads(manifest_path.read_text())
     manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
     manifest_path.write_text(json.dumps(manifest))
-    if case == "valid":
+    if case in ("valid", "renamed"):
         assert validate_snapshot(root) == manifest
     else:
         with pytest.raises(SnapshotError, match="match history"):
@@ -819,7 +832,7 @@ def test_team_outcomes_reconcile_to_completed_matches(tmp_path, change):
         validate_snapshot(root)
 
 
-@pytest.mark.parametrize("case", ["same id", "missing name", "empty id", "shared display name"])
+@pytest.mark.parametrize("case", ["same id", "missing name", "empty id", "blank name", "shared display name"])
 def test_canonical_match_requires_two_identified_teams(tmp_path, case):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
@@ -833,6 +846,8 @@ def test_canonical_match_requires_two_identified_teams(tmp_path, case):
         match["team_a"] = None
     elif case == "empty id":
         match["team_b_id"] = ""
+    elif case == "blank name":
+        match["team_a"] = " "
     else:
         match["team_b"] = match["team_a"]
     pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
@@ -1064,7 +1079,7 @@ def test_unknown_prediction_abstains_without_inference(tmp_path, monkeypatch):
     assert response["tool_results"][0]["rows"] == []
 
 
-@pytest.mark.parametrize("case", ["missing", "null", "empty", "unicode"])
+@pytest.mark.parametrize("case", ["missing", "null", "empty", "blank", "unicode"])
 def test_snapshot_requires_usable_competition_metadata(tmp_path, case):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
@@ -1074,7 +1089,7 @@ def test_snapshot_requires_usable_competition_metadata(tmp_path, case):
         table = table.drop(["competition"])
     else:
         rows = table.to_pylist()
-        rows[0]["competition"] = {"null": None, "empty": "", "unicode": "Coupe d’Été 東京"}[case]
+        rows[0]["competition"] = {"null": None, "empty": "", "blank": " ", "unicode": "Coupe d’Été 東京"}[case]
         table = pa.Table.from_pylist(rows, schema=table.schema)
     pq.write_table(table, path)
     manifest_path = root / "manifest.json"
