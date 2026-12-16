@@ -100,6 +100,21 @@ def _validate_incidents(root):
         seen.add(incident_id)
 
 
+def _validate_metrics(root, catalog):
+    metrics = _read_json(root / "metrics.json", "snapshot metrics")
+    if not isinstance(metrics, list):
+        raise SnapshotError("Invalid canonical metrics document")
+    tables = {table["name"] for table in catalog}
+    names = set()
+    for metric in metrics:
+        if (not isinstance(metric, dict)
+                or any(not isinstance(metric.get(key), str) or not metric[key].strip()
+                       for key in ("name", "table", "unit", "description", "formula"))
+                or metric["table"] not in tables or metric["name"] in names):
+            raise SnapshotError("Invalid canonical metric definition")
+        names.add(metric["name"])
+
+
 def _validate_catalog(root):
     tables = _read_json(root / "catalog.json", "snapshot catalog")
     if not isinstance(tables, list):
@@ -448,6 +463,7 @@ def validate_snapshot(root: Path) -> dict:
             schemas["match_history"] = pq.read_schema(history_path)
             _validate_match_history(history_path, schemas["match_history"], matches, cutoff)
         _validate_catalog_schemas(root, catalog, schemas, files)
+        _validate_metrics(root, catalog)
         return manifest
     except SnapshotError:
         raise

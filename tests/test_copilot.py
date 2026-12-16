@@ -317,6 +317,27 @@ def test_resealed_canonical_quality_still_needs_typed_counts(tmp_path, change):
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["object", "duplicate", "formula", "table", "name"])
+def test_resealed_metric_definitions_must_match_the_catalog(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "metrics.json"
+    metrics = json.loads(path.read_text())
+    if case == "object":
+        metrics = {}
+    elif case == "duplicate":
+        metrics.append(metrics[0])
+    else:
+        metrics[0][case] = "unknown_table" if case == "table" else " "
+    path.write_text(json.dumps(metrics))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="canonical metric"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("model", [None, "", "   ", 7])
 def test_canonical_forecasts_require_model_provenance(tmp_path, model):
     root = tmp_path / "snapshot"

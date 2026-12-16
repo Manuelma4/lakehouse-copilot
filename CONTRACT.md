@@ -34,6 +34,11 @@ and rows separately when checking writer compatibility.
 - At least one listed Markdown document under `docs/`
 - `gold/matches.parquet`, `gold/team_stats.parquet`
 
+The `metrics.json` array lists uniquely named metrics. Each definition needs a
+nonblank `name`, `description`, `unit`, `table` and `formula`. The table must
+appear in `catalog.json`. The validator treats formulas as documentation and
+does not execute them. Use `[]` when the snapshot defines no metrics.
+
 Optional producer evidence includes `gold/match_history.parquet` and canonical
 `bronze/events.jsonl`, also covered by checksums.
 
