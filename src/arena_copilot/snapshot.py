@@ -141,7 +141,10 @@ def _validate_catalog_schemas(root, tables, schemas, files):
 
 
 def _validate_match_history(path, schema, matches, cutoff):
-    fields = ["match_id", "revision", "sport", "observed_at", "status", "start_time", "completed_at"]
+    # SportsCatalog uses the historical participants and scores to compute pre-match form.
+    participants = ("team_a_id", "team_a", "team_b_id", "team_b")
+    fields = ["match_id", "revision", "sport", "observed_at", "status", "start_time", "completed_at",
+              "competition", *participants, "score_a", "score_b"]
     if not set(fields) <= set(schema.names):
         raise SnapshotError("Invalid match history schema")
     observations = defaultdict(dict)
@@ -152,6 +155,11 @@ def _validate_match_history(path, schema, matches, cutoff):
                 or type(revision) is not int or revision < 1
                 or row["sport"] != matches[match_id]["sport"]):
                 raise SnapshotError("Invalid match history identity")
+            if row["status"] not in ("scheduled", "running", "finished", "cancelled", "postponed"):
+                raise SnapshotError("Invalid match history status")
+            if (any(not isinstance(row[key], str) or not row[key] for key in (*participants, "competition"))
+                    or row["team_a_id"] == row["team_b_id"]):
+                raise SnapshotError("Invalid match history participants or competition")
             revisions = observations[match_id]
             if revision in revisions:
                 raise SnapshotError("Duplicate match history revision")
@@ -165,6 +173,8 @@ def _validate_match_history(path, schema, matches, cutoff):
             if observed > cutoff:
                 raise SnapshotError("Invalid match history observation exceeds the snapshot cutoff")
             if row["status"] == "finished":
+                if any(type(row[key]) is not int or row[key] < 0 for key in ("score_a", "score_b")):
+                    raise SnapshotError("Invalid match history score")
                 try:
                     start = utc_time(row["start_time"])
                     completed = utc_time(row["completed_at"])

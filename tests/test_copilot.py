@@ -423,7 +423,9 @@ def test_forecast_names_and_kickoff_agree_with_canonical_match(tmp_path, case):
             validate_snapshot(root)
 
 
-@pytest.mark.parametrize("case", ["valid", "duplicate_revision", "future_observation"])
+@pytest.mark.parametrize("case", [
+    "valid", "duplicate_revision", "future_observation", "status", "negative", "missing", "teams", "competition",
+])
 def test_match_history_validates_revision_identity_and_observation(tmp_path, case):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
@@ -431,7 +433,18 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
     path = root / name
     table = pq.read_table(path)
     rows = table.to_pylist()
-    if case == "duplicate_revision":
+    result = next(row for row in rows if row["status"] == "finished")
+    if case == "status":
+        result.update(status="unknown", completed_at=None)
+    elif case == "negative":
+        result["score_a"] = -1
+    elif case == "missing":
+        result["score_b"] = None
+    elif case == "teams":
+        result["team_b_id"] = result["team_a_id"]
+    elif case == "competition":
+        result["competition"] = ""
+    elif case == "duplicate_revision":
         rows.append(dict(rows[0]))
     elif case == "future_observation":
         rows[0]["observed_at"] = "2099-01-01T00:00:00Z"
