@@ -494,6 +494,28 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize(("length", "scores"), [(3, (2, 1)), (2, (2, 1)), (3, (2, 2)), (5, (2, 0))])
+def test_match_history_checks_the_series_result_of_each_revision(tmp_path, length, scores):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    name = "gold/match_history.parquet"
+    path = root / name
+    table = pq.read_table(path)
+    rows = table.to_pylist()
+    result = next(row for row in rows if row["sport"] == "valorant" and row["status"] == "finished")
+    result.update(best_of=length, score_a=scores[0], score_b=scores[1])
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if length == 3 and scores == (2, 1):
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="match history"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["missing", "at_kickoff", "after_observation", "unfinished", "offset"])
 def test_match_history_completion_is_known_at_observation(tmp_path, case):
     root = tmp_path / "snapshot"

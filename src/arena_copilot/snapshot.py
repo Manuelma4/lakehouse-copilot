@@ -155,6 +155,15 @@ def _validate_catalog_schemas(root, tables, schemas, files):
             raise SnapshotError(f"Declared canonical catalog primary key disagrees with {name} identity")
 
 
+def _valid_valorant_result(match):
+    best_of = match.get("best_of")
+    if type(best_of) is not int or not 1 <= best_of <= 9 or best_of % 2 == 0:
+        return False
+    needed = best_of // 2 + 1
+    a, b = match["score_a"], match["score_b"]
+    return max(a, b) == needed and min(a, b) < needed
+
+
 def _validate_match_history(path, schema, matches, cutoff):
     # SportsCatalog uses the historical participants and scores to compute pre-match form.
     participants = ("team_a_id", "team_a", "team_b_id", "team_b")
@@ -162,6 +171,8 @@ def _validate_match_history(path, schema, matches, cutoff):
               "competition", *participants, "score_a", "score_b"]
     if not set(fields) <= set(schema.names):
         raise SnapshotError("Invalid match history schema")
+    if "best_of" in schema.names:
+        fields.append("best_of")
     observations = defaultdict(dict)
     for batch in pq.ParquetFile(path).iter_batches(columns=fields):
         for row in batch.to_pylist():
@@ -190,6 +201,8 @@ def _validate_match_history(path, schema, matches, cutoff):
             if row["status"] == "finished":
                 if any(type(row[key]) is not int or row[key] < 0 for key in ("score_a", "score_b")):
                     raise SnapshotError("Invalid match history score")
+                if row["sport"] == "valorant" and not _valid_valorant_result(row):
+                    raise SnapshotError("Invalid match history VALORANT series score")
                 try:
                     start = utc_time(row["start_time"])
                     completed = utc_time(row["completed_at"])
@@ -399,13 +412,8 @@ def validate_snapshot(root: Path) -> dict:
                 completed = utc_time(completion)
                 if not start < completed <= observed:
                     raise SnapshotError("Invalid canonical match completion")
-                if match["sport"] == "valorant":
-                    if not valid_series_length or best_of % 2 == 0:
-                        raise SnapshotError("Invalid completed VALORANT series score")
-                    needed = best_of // 2 + 1
-                    score_a, score_b = match["score_a"], match["score_b"]
-                    if max(score_a, score_b) != needed or min(score_a, score_b) >= needed:
-                        raise SnapshotError("Invalid completed VALORANT series score")
+                if match["sport"] == "valorant" and not _valid_valorant_result(match):
+                    raise SnapshotError("Invalid completed VALORANT series score")
                 for side, opponent in (("a", "b"), ("b", "a")):
                     key = match["sport"], match[f"team_{side}_id"]
                     match_completions[key] = max(match_completions.get(key, completed), completed)
