@@ -711,15 +711,17 @@ def test_team_statistics_use_a_unique_sport_and_team_id(tmp_path, case, error):
         other = next(row for row in rows if row["sport"] != extra["sport"])
         original_id = other["team_id"]
         other["team_id"] = extra["team_id"]
-        matches_path = root / "gold/matches.parquet"
-        matches_table = pq.read_table(matches_path)
-        matches = matches_table.to_pylist()
-        for match in matches:
-            if match["sport"] == other["sport"]:
-                for field in ("team_a_id", "team_b_id"):
-                    if match[field] == original_id:
-                        match[field] = other["team_id"]
-        pq.write_table(pa.Table.from_pylist(matches, schema=matches_table.schema), matches_path)
+        # Keep every revision consistent with its canonical match.
+        for filename in ("matches.parquet", "match_history.parquet"):
+            source = root / "gold" / filename
+            source_table = pq.read_table(source)
+            matches = source_table.to_pylist()
+            for match in matches:
+                if match["sport"] == other["sport"]:
+                    for field in ("team_a_id", "team_b_id"):
+                        if match[field] == original_id:
+                            match[field] = other["team_id"]
+            pq.write_table(pa.Table.from_pylist(matches, schema=source_table.schema), source)
     else:
         rows.append(extra)
     pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
@@ -727,7 +729,8 @@ def test_team_statistics_use_a_unique_sport_and_team_id(tmp_path, case, error):
     manifest = json.loads(manifest_path.read_text())
     manifest["files"]["gold/team_stats.parquet"] = hashlib.sha256(path.read_bytes()).hexdigest()
     if case == "cross-sport":
-        manifest["files"]["gold/matches.parquet"] = hashlib.sha256(matches_path.read_bytes()).hexdigest()
+        for name in ("gold/matches.parquet", "gold/match_history.parquet"):
+            manifest["files"][name] = hashlib.sha256((root / name).read_bytes()).hexdigest()
     manifest_path.write_text(json.dumps(manifest))
 
     if error is None:
