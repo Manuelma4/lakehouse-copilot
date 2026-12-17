@@ -210,6 +210,33 @@ def test_canonical_catalog_agrees_with_its_parquet_schema(tmp_path, case):
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("case", ["missing", "stale", "future_test", "same_instant"])
+def test_canonical_model_report_uses_the_snapshot_clock(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    cutoff = datetime.fromisoformat(manifest["as_of"])
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    if case == "missing":
+        del report["available_as_of"]
+    elif case == "stale":
+        report["available_as_of"] = (cutoff - timedelta(microseconds=1)).isoformat()
+    elif case == "future_test":
+        report["sports"]["football"]["test_first_kickoff"] = (cutoff + timedelta(microseconds=1)).isoformat()
+    else:
+        report["available_as_of"] = cutoff.astimezone(timezone(timedelta(hours=2))).isoformat()
+    path.write_text(json.dumps(report))
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if case == "same_instant":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="model.*cutoff"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("change", ["train_overlap", "test_reversed", "missing_clock", "naive", "valid_offset"])
 def test_canonical_model_kickoffs_keep_partitions_in_time_order(tmp_path, change):
     root = tmp_path / "snapshot"

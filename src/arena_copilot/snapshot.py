@@ -219,10 +219,18 @@ def _validate_match_history(path, schema, matches, cutoff):
             raise SnapshotError("Canonical match history observations must increase with revision")
 
 
-def _validate_model_report(root):
+def _validate_model_report(root, cutoff):
     report = _read_json(root / "model_report.json", "snapshot model report")
     if not isinstance(report, dict) or not isinstance(report.get("sports", {}), dict):
         raise SnapshotError("Invalid canonical model report")
+    # Arena emits a status-only report when model training is disabled.
+    if report.get("sports") or "available_as_of" in report:
+        try:
+            available = utc_time(report.get("available_as_of"))
+        except ValueError as error:
+            raise SnapshotError("Invalid canonical model report cutoff") from error
+        if available != cutoff:
+            raise SnapshotError("Canonical model report cutoff differs from the snapshot")
     for sport, card in report.get("sports", {}).items():
         if (sport not in {"football", "valorant"} or not isinstance(card, dict) or "sport" in card
                 or not isinstance(card.get("status"), str) or not card["status"].strip()):
@@ -239,6 +247,8 @@ def _validate_model_report(root):
             # The producer keeps simultaneous kickoffs in the same partition.
             if not train_end < validation_start < test_start:
                 raise SnapshotError("Invalid canonical model split order")
+            if test_start > cutoff:
+                raise SnapshotError("Canonical model test split starts after the observation cutoff")
         for split in ("validation", "test"):
             if split not in card:
                 continue
@@ -325,7 +335,7 @@ def validate_snapshot(root: Path) -> dict:
             del contents
         _validate_quality(root)
         _validate_incidents(root)
-        _validate_model_report(root)
+        _validate_model_report(root, cutoff)
         catalog = _validate_catalog(root)
         lineage = _read_json(root / "lineage.json", "snapshot lineage")
         if not isinstance(lineage, list) or any(
