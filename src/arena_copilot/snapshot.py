@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import re
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone
@@ -33,6 +34,9 @@ class Manifest(BaseModel):
 def utc_time(value: str) -> datetime:
     if not isinstance(value, str):
         raise SnapshotError("Snapshot timestamps must be ISO 8601 strings")
+    # Truncation by fromisoformat could move later evidence onto the cutoff.
+    if re.search(r"[.,][0-9]{6}0*[1-9]", value):
+        raise SnapshotError("Snapshot timestamps must be exact to microsecond precision")
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         raise SnapshotError("Snapshot timestamps must be timezone-aware")

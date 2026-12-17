@@ -108,6 +108,22 @@ requires the analyst to refresh before starting an investigation. Unsupported qu
 abstention. The [current agent design](docs/live-agent.md) explains the tool and
 response boundaries.
 
+### Can a forecast use a result from the future?
+
+A checksum alone cannot answer that question. The [snapshot tests](tests/test_copilot.py)
+edit the latest result time in a synthetic forecast and recompute the checksum.
+A result exactly at the observation cutoff passes. A result one nanosecond later
+fails, even though Python would otherwise truncate both times to the same value.
+
+From the repository root after installing the development dependencies, run
+
+```bash
+.venv/bin/python -m pytest -q tests/test_copilot.py -k 'forecast_does_not_round or prediction_evidence_respects'
+```
+
+This checks the timestamps declared in the package. Assessing the model's
+actual training inputs or predictive accuracy requires separate evidence.
+
 ## Evidence and scope
 
 The [verification record](docs/evidence/README.md) includes actual Spark-export

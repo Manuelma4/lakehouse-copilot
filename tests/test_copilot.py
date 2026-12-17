@@ -463,6 +463,28 @@ def test_prediction_set_matches_snapshot_contract(tmp_path, case):
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("separator", [".", ","])
+def test_forecast_does_not_round_future_evidence_down_to_the_cutoff(tmp_path, separator):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "predictions.json"
+    forecasts = json.loads(path.read_text())
+    forecast = forecasts[0]
+    cutoff = datetime.fromisoformat(forecast["as_of"]).strftime("%Y-%m-%dT%H:%M:%S.%f")
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    for suffix in ("000", "001"):
+        forecast["evidence"]["latest_result_used"] = cutoff.replace(".", separator) + suffix + "Z"
+        path.write_text(json.dumps(forecasts))
+        manifest["files"]["predictions.json"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        if suffix == "000":
+            validate_snapshot(root)
+        else:
+            with pytest.raises(SnapshotError, match="microsecond"):
+                validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["different cutoff", "future result", "equivalent cutoff", "no result"])
 def test_prediction_evidence_respects_its_cutoff(tmp_path, case):
     root = tmp_path / "snapshot"
