@@ -227,8 +227,18 @@ def _validate_model_report(root):
         if (sport not in {"football", "valorant"} or not isinstance(card, dict) or "sport" in card
                 or not isinstance(card.get("status"), str) or not card["status"].strip()):
             raise SnapshotError("Invalid canonical model card")
-        if card["status"] == "evaluated" and "test" not in card:
-            raise SnapshotError("Missing canonical model test results")
+        if card["status"] == "evaluated":
+            if "test" not in card:
+                raise SnapshotError("Missing canonical model test results")
+            try:
+                train_end = utc_time(card.get("train_last_kickoff"))
+                validation_start = utc_time(card.get("validation_first_kickoff"))
+                test_start = utc_time(card.get("test_first_kickoff"))
+            except ValueError as error:
+                raise SnapshotError("Invalid canonical model split timestamp") from error
+            # The producer keeps simultaneous kickoffs in the same partition.
+            if not train_end < validation_start < test_start:
+                raise SnapshotError("Invalid canonical model split order")
         for split in ("validation", "test"):
             if split not in card:
                 continue

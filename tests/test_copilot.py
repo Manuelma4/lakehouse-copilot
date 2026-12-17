@@ -210,6 +210,36 @@ def test_canonical_catalog_agrees_with_its_parquet_schema(tmp_path, case):
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("change", ["train_overlap", "test_reversed", "missing_clock", "naive", "valid_offset"])
+def test_canonical_model_kickoffs_keep_partitions_in_time_order(tmp_path, change):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    card = report["sports"]["football"]
+    card["train_last_kickoff"] = "2025-01-01T10:00:00Z"
+    card["validation_first_kickoff"] = "2025-01-01T12:00:00+01:00"
+    card["test_first_kickoff"] = "2025-01-01T11:30:00Z"
+    if change == "train_overlap":
+        card["train_last_kickoff"] = "2025-01-01T11:00:00Z"
+    elif change == "test_reversed":
+        card["test_first_kickoff"] = "2025-01-01T10:59:59Z"
+    elif change == "missing_clock":
+        del card["validation_first_kickoff"]
+    elif change == "naive":
+        card["test_first_kickoff"] = "2025-01-01T11:30:00"
+    path.write_text(json.dumps(report))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if change == "valid_offset":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="canonical model split"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["empty", "object", "sports_array", "duplicate_sport", "missing_baseline", "string_loss"])
 def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
     root = tmp_path / "snapshot"
