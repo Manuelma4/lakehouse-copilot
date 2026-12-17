@@ -374,7 +374,7 @@ def validate_snapshot(root: Path) -> dict:
         match_totals = defaultdict(lambda: dict.fromkeys(aggregate_fields, 0))
         for match in rows:
             match_id = match["match_id"]
-            if (not isinstance(match_id, str) or not match_id or match["sport"] not in ("football", "valorant")
+            if (not isinstance(match_id, str) or not match_id.strip() or match["sport"] not in ("football", "valorant")
                 or match["status"] not in ("scheduled", "running", "finished", "cancelled", "postponed")):
                 raise SnapshotError("Invalid canonical match identity, sport or status")
             if not isinstance(match["competition"], str) or not match["competition"].strip():

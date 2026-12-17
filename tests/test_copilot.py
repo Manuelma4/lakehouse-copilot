@@ -583,6 +583,7 @@ def test_match_history_clock_increases_with_revision(tmp_path, clock_order):
     ("identical", "Duplicate canonical match identity"),
     ("conflicting", "Duplicate canonical match identity"),
     ("empty", "Invalid canonical match identity"),
+    ("whitespace", "Invalid canonical match identity"),
     ("distinct", None),
 ])
 def test_canonical_match_identity_is_nonempty_and_unique(tmp_path, case, error):
@@ -596,6 +597,9 @@ def test_canonical_match_identity_is_nonempty_and_unique(tmp_path, case, error):
         extra["team_b"] = "Another synthetic team"
     elif case == "empty":
         extra["match_id"] = ""
+    elif case == "whitespace":
+        extra["match_id"] = " \t\u00a0"
+        extra.update(status="scheduled", score_a=None, score_b=None, completed_at=None)
     elif case == "distinct":
         extra["match_id"] = "separate-canonical-match"
         extra.update(status="scheduled", score_a=None, score_b=None, completed_at=None)
