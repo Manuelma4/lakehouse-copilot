@@ -368,6 +368,26 @@ def test_resealed_metric_definitions_must_match_the_catalog(tmp_path, case):
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("field, value", [
+    ("historical_matches_a", 2), ("historical_matches_b", 3.5),
+    ("recent_form_a", True), ("recent_form_b", 1.01),
+    ("elo_a", None), ("elo_b", "1500"),
+])
+def test_canonical_forecasts_check_scaled_logistic_features(tmp_path, field, value):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "predictions.json"
+    forecasts = json.loads(path.read_text())
+    forecasts[0]["evidence"][field] = value
+    path.write_text(json.dumps(forecasts))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="Prediction feature"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("model", [None, "", "   ", 7])
 def test_canonical_forecasts_require_model_provenance(tmp_path, model):
     root = tmp_path / "snapshot"

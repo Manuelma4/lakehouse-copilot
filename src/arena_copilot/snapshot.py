@@ -472,6 +472,16 @@ def validate_snapshot(root: Path) -> dict:
             if (not isinstance(evidence, dict) or "latest_result_used" not in evidence
                 or utc_time(evidence.get("feature_cutoff")) != cutoff):
                 raise SnapshotError("Prediction feature evidence does not match the observation cutoff")
+            if model == "scaled_logistic_v1":
+                for side in ("a", "b"):
+                    count = evidence.get(f"historical_matches_{side}")
+                    form = evidence.get(f"recent_form_{side}")
+                    elo = evidence.get(f"elo_{side}")
+                    # Arena skips fixtures with fewer than three prior matches for either team.
+                    if (type(count) is not int or count < 3
+                            or type(form) not in (int, float) or not 0 <= form <= 1
+                            or type(elo) not in (int, float) or not -math.inf < elo < math.inf):
+                        raise SnapshotError(f"Prediction feature evidence is invalid for team {side}")
             latest_result = evidence["latest_result_used"]
             if latest_result is not None and utc_time(latest_result) > cutoff:
                 raise SnapshotError("Prediction feature evidence uses a result after the observation cutoff")
