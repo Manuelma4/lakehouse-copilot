@@ -11,12 +11,14 @@ import os
 import re
 import stat
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .snapshot import utc_time as utc
 
 PHASES = ("past", "upcoming", "running")
 CALENDAR_FILES = ("announcements.json", "occurrences.json", "sources.json", "quality.json")
@@ -67,16 +69,6 @@ def parse_json(body):
                           parse_constant=lambda _: (_ for _ in ()).throw(PairError("nonfinite_json")))
     except (UnicodeError, json.JSONDecodeError, RecursionError):
         raise PairError("invalid_json") from None
-
-
-def utc(value):
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ValueError("Aware UTC timestamp required")
-    try:
-        return parsed.astimezone(timezone.utc)
-    except OverflowError as error:
-        raise ValueError("Timestamp cannot be represented in UTC") from error
 
 
 def stamp(value):

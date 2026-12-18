@@ -234,6 +234,8 @@ def test_selector_contract_future_scope_and_path_boundaries(tmp_path, change):
 @pytest.mark.parametrize(("field", "stamp"), [
     ("collected_at", "0001-01-01T00:00:00+01:00"),
     ("selected_at", "9999-12-31T23:59:59-01:00"),
+    ("selected_at", "2026-10-06T14:00:00.0000001Z"),
+    ("selected_at", "2026-10-06T14:00:00-00:00:00.000001"),
 ])
 def test_selector_reports_unrepresentable_utc_instant(tmp_path, field, stamp):
     package = calendar(tmp_path)
