@@ -202,13 +202,16 @@ def _validate_match_history(path, schema, matches, cutoff):
                 raise SnapshotError("Invalid match history observation") from error
             if observed > cutoff:
                 raise SnapshotError("Invalid match history observation exceeds the snapshot cutoff")
+            try:
+                start = utc_time(row["start_time"])
+            except ValueError as error:
+                raise SnapshotError("Invalid match history kickoff") from error
             if row["status"] == "finished":
                 if any(type(row[key]) is not int or row[key] < 0 for key in ("score_a", "score_b")):
                     raise SnapshotError("Invalid match history score")
                 if row["sport"] == "valorant" and not _valid_valorant_result(row):
                     raise SnapshotError("Invalid match history VALORANT series score")
                 try:
-                    start = utc_time(row["start_time"])
                     completed = utc_time(row["completed_at"])
                 except ValueError as error:
                     raise SnapshotError("Invalid match history completion") from error

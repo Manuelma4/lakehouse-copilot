@@ -50,6 +50,8 @@ completion time, status, optional scores and best-of. The producer writes UTC ti
 Source revision is independent of arrival order. Every canonical observation
 must have a timezone and occur at or before the snapshot's `as_of` cutoff.
 The manifest's `generated_at` instant must be at or after that cutoff.
+Every revision in `gold/match_history.parquet` requires a timezone-aware kickoff,
+even for an unfinished match.
 Canonical kickoff and forecast timestamps must be strings that represent
 timezone-aware instants within the UTC datetime range. Snapshot timestamp
 strings parsed by `utc_time` must be exactly representable in microseconds.

@@ -647,6 +647,24 @@ def test_match_history_completion_is_known_at_observation(tmp_path, case):
             validate_snapshot(root)
 
 
+@pytest.mark.parametrize("kickoff", [None, "invalid", "2025-01-01T12:00:00"])
+def test_unfinished_history_requires_a_timezone_aware_kickoff(tmp_path, kickoff):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    name = "gold/match_history.parquet"
+    path = root / name
+    table = pq.read_table(path)
+    rows = table.to_pylist()
+    next(row for row in rows if row["status"] != "finished")["start_time"] = kickoff
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="match history kickoff"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("clock_order", ["backwards", "equal", "increasing"])
 def test_match_history_clock_increases_with_revision(tmp_path, clock_order):
     root = tmp_path / "snapshot"
