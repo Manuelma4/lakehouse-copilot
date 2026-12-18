@@ -60,10 +60,17 @@ def test_canonical_api_snapshot_requires_unique_providers(tmp_path):
     predictions = json.loads(predictions_path.read_text())
     for prediction in predictions:
         prediction["data_kind"] = "api"
+    report_path = root / "model_report.json"
+    report = json.loads(report_path.read_text())
+    report["data_kind"] = "api"
+    for card in report["sports"].values():
+        card["data_kind"] = "api"
+    report_path.write_text(json.dumps(report))
     predictions_path.write_text(json.dumps(predictions))
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     manifest.update(data_kind="api", providers=["football-data", "pandascore"])
+    manifest["files"][report_path.name] = hashlib.sha256(report_path.read_bytes()).hexdigest()
     manifest["files"]["predictions.json"] = hashlib.sha256(predictions_path.read_bytes()).hexdigest()
     manifest_path.write_text(json.dumps(manifest))
     assert validate_snapshot(root)["providers"] == ["football-data", "pandascore"]
@@ -307,6 +314,46 @@ def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
     else:
         with pytest.raises(SnapshotError, match="canonical model"):
             validate_snapshot(root)
+
+
+@pytest.mark.parametrize("level", ["report", "football"])
+def test_model_report_cannot_relabel_synthetic_evidence_as_api(tmp_path, level):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    target = report if level == "report" else report["sports"][level]
+    target["data_kind"] = "api"
+    path.write_text(json.dumps(report))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="model.*data kind"):
+        validate_snapshot(root)
+
+
+@pytest.mark.parametrize("role", ["model", "frequency_baseline"])
+def test_accuracy_requires_a_whole_number_of_correct_predictions(tmp_path, role):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "model_report.json"
+    report = json.loads(path.read_text())
+    comparison = report["sports"]["football"]["validation"]
+    for metrics in comparison.values():
+        metrics.update(samples=3, accuracy=2 / 3)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    for accuracy in (2 / 3, 0.5):
+        comparison[role]["accuracy"] = accuracy
+        path.write_text(json.dumps(report))
+        manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        if accuracy == 0.5:
+            with pytest.raises(SnapshotError, match="accuracy"):
+                validate_snapshot(root)
+        else:
+            assert validate_snapshot(root) == manifest
 
 
 @pytest.mark.parametrize("role", ["model", "frequency_baseline"])

@@ -5,6 +5,7 @@ import json
 import math
 import re
 from collections import defaultdict
+from fractions import Fraction
 from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone
 
@@ -236,10 +237,12 @@ def _validate_match_history(path, schema, matches, cutoff):
             raise SnapshotError("Canonical match history observations must increase with revision")
 
 
-def _validate_model_report(root, cutoff):
+def _validate_model_report(root, cutoff, data_kind):
     report = _read_json(root / "model_report.json", "snapshot model report")
     if not isinstance(report, dict) or not isinstance(report.get("sports", {}), dict):
         raise SnapshotError("Invalid canonical model report")
+    if report.get("data_kind", data_kind) != data_kind:
+        raise SnapshotError("Canonical model report data kind differs from the snapshot")
     # Arena emits a status-only report when model training is disabled.
     if report.get("sports") or "available_as_of" in report:
         try:
@@ -252,6 +255,8 @@ def _validate_model_report(root, cutoff):
         if (sport not in {"football", "valorant"} or not isinstance(card, dict) or "sport" in card
                 or not isinstance(card.get("status"), str) or not card["status"].strip()):
             raise SnapshotError("Invalid canonical model card")
+        if card.get("data_kind", data_kind) != data_kind:
+            raise SnapshotError("Canonical model card data kind differs from the snapshot")
         if card["status"] == "evaluated":
             if type(card.get("train_samples")) is not int or card["train_samples"] <= 0:
                 raise SnapshotError("Invalid canonical model training sample count")
@@ -285,6 +290,13 @@ def _validate_model_report(root, cutoff):
                         raise SnapshotError(f"Invalid canonical model metric: {name}")
             if comparison["model"]["samples"] != comparison["frequency_baseline"]["samples"]:
                 raise SnapshotError(f"Mismatched canonical model comparison sample counts for {sport} {split}")
+            # Arena reports unweighted accuracy, with no rounding before serialization.
+            for role in ("model", "frequency_baseline"):
+                metrics = comparison[role]
+                samples = metrics["samples"]
+                correct = round(Fraction(metrics["accuracy"]) * samples)
+                if correct / samples != metrics["accuracy"]:
+                    raise SnapshotError(f"Impossible accuracy for {sport} {split} {role} sample count")
 
 
 def validate_snapshot(root: Path) -> dict:
@@ -354,7 +366,7 @@ def validate_snapshot(root: Path) -> dict:
             del contents
         _validate_quality(root)
         _validate_incidents(root)
-        _validate_model_report(root, cutoff)
+        _validate_model_report(root, cutoff, manifest["data_kind"])
         catalog = _validate_catalog(root)
         lineage = _read_json(root / "lineage.json", "snapshot lineage")
         if not isinstance(lineage, list) or any(

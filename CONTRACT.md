@@ -84,8 +84,11 @@ completion time as a UTC instant. Equivalent timezone offsets are accepted.
 
 An evaluated model card reports a positive integer `train_samples` and both
 validation and test results. Each split compares the model with the frequency
-baseline on the same number of samples. A status-only report remains valid
-when training is disabled.
+baseline on the same number of samples. Arena stores unweighted accuracy
+without rounding. For three samples, two correct predictions give `2 / 3`,
+while an accuracy of `0.5` is impossible. Any data kind declared by the
+report or a sport card must match the manifest. A status-only report
+remains valid when training is disabled.
 
 Predictions identify match, sport, model, data kind, observation cutoff and feature
 evidence. The evidence's `feature_cutoff` must identify the same UTC instant
