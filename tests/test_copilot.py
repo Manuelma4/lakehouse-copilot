@@ -496,6 +496,22 @@ def test_forecast_does_not_round_future_evidence_down_to_the_cutoff(tmp_path, se
                 validate_snapshot(root)
 
 
+def test_forecast_does_not_ignore_a_fractional_offset_after_the_cutoff(tmp_path):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "predictions.json"
+    forecasts = json.loads(path.read_text())
+    cutoff = datetime.fromisoformat(forecasts[0]["as_of"]).astimezone(timezone.utc)
+    forecasts[0]["evidence"]["latest_result_used"] = cutoff.replace(tzinfo=None).isoformat() + "-00:00:00.000001"
+    path.write_text(json.dumps(forecasts))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"]["predictions.json"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="fractional UTC offset"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["different cutoff", "future result", "equivalent cutoff", "no result"])
 def test_prediction_evidence_respects_its_cutoff(tmp_path, case):
     root = tmp_path / "snapshot"

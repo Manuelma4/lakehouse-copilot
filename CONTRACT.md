@@ -56,8 +56,9 @@ Canonical kickoff and forecast timestamps must be strings that represent
 timezone-aware instants within the UTC datetime range. Snapshot timestamp
 strings parsed by `utc_time` must be exactly representable in microseconds.
 Additional fractional digits are allowed only when they are zero.
-Scheduled kickoff may
-be later than the cutoff. A finished match must complete
+UTC offsets must use whole seconds. A fractional offset such as
+`-00:00:00.000001` can otherwise put a later result exactly on the cutoff.
+Scheduled kickoff may be later than the cutoff. A finished match must complete
 after its scheduled start and at or before its observation time. Timestamps
 are compared as UTC instants. Other match statuses have no completion time.
 In matches and match history, each reported score must be an integer from
