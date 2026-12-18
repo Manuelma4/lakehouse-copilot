@@ -80,6 +80,11 @@ completion time as a UTC instant. Equivalent timezone offsets are accepted.
 
 ## Predictions
 
+An evaluated model card reports a positive integer `train_samples` and both
+validation and test results. Each split compares the model with the frequency
+baseline on the same number of samples. A status-only report remains valid
+when training is disabled.
+
 Predictions identify match, sport, model, data kind, observation cutoff and feature
 evidence. The evidence's `feature_cutoff` must identify the same UTC instant
 as the forecast cutoff. Its `latest_result_used` is null when no result was

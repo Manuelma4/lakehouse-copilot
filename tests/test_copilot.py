@@ -267,7 +267,10 @@ def test_canonical_model_kickoffs_keep_partitions_in_time_order(tmp_path, change
             validate_snapshot(root)
 
 
-@pytest.mark.parametrize("case", ["empty", "object", "sports_array", "duplicate_sport", "missing_baseline", "string_loss"])
+@pytest.mark.parametrize("case", [
+    "empty", "object", "sports_array", "duplicate_sport", "missing_baseline", "string_loss",
+    "missing_validation", "missing_train", "boolean_train", "zero_train",
+])
 def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
@@ -282,6 +285,14 @@ def test_canonical_model_report_supports_the_evaluation_views(tmp_path, case):
         report["sports"] = []
     elif case == "duplicate_sport":
         card["sport"] = "football"
+    elif case == "missing_validation":
+        del card["validation"]
+    elif case == "missing_train":
+        del card["train_samples"]
+    elif case == "boolean_train":
+        card["train_samples"] = True
+    elif case == "zero_train":
+        card["train_samples"] = 0
     elif case == "missing_baseline":
         del card["test"]["frequency_baseline"]
     else:

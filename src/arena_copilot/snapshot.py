@@ -243,8 +243,10 @@ def _validate_model_report(root, cutoff):
                 or not isinstance(card.get("status"), str) or not card["status"].strip()):
             raise SnapshotError("Invalid canonical model card")
         if card["status"] == "evaluated":
-            if "test" not in card:
-                raise SnapshotError("Missing canonical model test results")
+            if type(card.get("train_samples")) is not int or card["train_samples"] <= 0:
+                raise SnapshotError("Invalid canonical model training sample count")
+            if "validation" not in card or "test" not in card:
+                raise SnapshotError("Missing canonical model validation or test results")
             try:
                 train_end = utc_time(card.get("train_last_kickoff"))
                 validation_start = utc_time(card.get("validation_first_kickoff"))
