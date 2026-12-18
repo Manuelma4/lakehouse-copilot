@@ -555,7 +555,7 @@ def test_forecast_names_and_kickoff_agree_with_canonical_match(tmp_path, case):
 
 
 @pytest.mark.parametrize("case", [
-    "valid", "duplicate_revision", "future_observation", "status", "negative", "missing", "teams", "competition",
+    "valid", "oversized", "partial", "duplicate_revision", "future_observation", "status", "negative", "missing", "teams", "competition",
     "blank_competition", "blank_name", "blank_id", "swapped", "replacement", "renamed",
 ])
 def test_match_history_validates_revision_identity_and_observation(tmp_path, case):
@@ -568,6 +568,10 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
     result = next(row for row in rows if row["status"] == "finished")
     if case == "status":
         result.update(status="unknown", completed_at=None)
+    elif case == "oversized":
+        next(row for row in rows if row["sport"] == "football" and row["status"] == "finished")["score_b"] = 51
+    elif case == "partial":
+        result.update(status="running", completed_at=None, score_a=51, score_b=None)
     elif case == "negative":
         result["score_a"] = -1
     elif case == "missing":
@@ -1019,7 +1023,7 @@ def test_canonical_match_requires_two_identified_teams(tmp_path, case):
             validate_snapshot(root)
 
 
-@pytest.mark.parametrize(("score", "valid"), [(None, False), (-1, False), (0, True)])
+@pytest.mark.parametrize(("score", "valid"), [(None, False), (-1, False), (51, False), (0, True)])
 def test_finished_match_scores_are_usable(tmp_path, score, valid):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)

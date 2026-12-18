@@ -60,7 +60,8 @@ Scheduled kickoff may
 be later than the cutoff. A finished match must complete
 after its scheduled start and at or before its observation time. Timestamps
 are compared as UTC instants. Other match statuses have no completion time.
-Finished matches require a nonnegative integer score for each team. Football
+In matches and match history, each reported score must be an integer from
+0 through 50. Finished matches require both scores. Football
 scores are goals. VALORANT scores are maps won, distinct from rounds, kills
 and player performance. A completed VALORANT series has an odd `best_of` from 1 to 9 and exactly one
 team reaches the number of maps needed to win.

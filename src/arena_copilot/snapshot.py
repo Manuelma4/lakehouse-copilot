@@ -159,6 +159,13 @@ def _validate_catalog_schemas(root, tables, schemas, files):
             raise SnapshotError(f"Declared canonical catalog primary key disagrees with {name} identity")
 
 
+def _valid_match_scores(match):
+    return all(
+        (score is None and match["status"] != "finished") or (type(score) is int and 0 <= score <= 50)
+        for score in (match["score_a"], match["score_b"])
+    )
+
+
 def _valid_valorant_result(match):
     best_of = match.get("best_of")
     if type(best_of) is not int or not 1 <= best_of <= 9 or best_of % 2 == 0:
@@ -206,9 +213,9 @@ def _validate_match_history(path, schema, matches, cutoff):
                 start = utc_time(row["start_time"])
             except ValueError as error:
                 raise SnapshotError("Invalid match history kickoff") from error
+            if not _valid_match_scores(row):
+                raise SnapshotError("Invalid match history score")
             if row["status"] == "finished":
-                if any(type(row[key]) is not int or row[key] < 0 for key in ("score_a", "score_b")):
-                    raise SnapshotError("Invalid match history score")
                 if row["sport"] == "valorant" and not _valid_valorant_result(row):
                     raise SnapshotError("Invalid match history VALORANT series score")
                 try:
@@ -413,9 +420,7 @@ def validate_snapshot(root: Path) -> dict:
             if (any(not isinstance(match[field], str) or not match[field].strip() for field in team_fields)
                 or match["team_a_id"] == match["team_b_id"]):
                 raise SnapshotError("Invalid canonical match teams")
-            if match["status"] == "finished" and any(
-                type(match[field]) is not int or match[field] < 0 for field in ("score_a", "score_b")
-            ):
+            if not _valid_match_scores(match):
                 raise SnapshotError("Invalid canonical match score")
             best_of = match["best_of"]
             valid_series_length = type(best_of) is int and 1 <= best_of <= 9
