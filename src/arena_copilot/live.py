@@ -57,11 +57,14 @@ class PollCounts(FrozenModel):
     quota_limited: int = Field(ge=0, le=10**12)
     interrupted: int = Field(ge=0, le=10**12)
 
+    @property
+    def unfinished(self) -> int:
+        outcomes = self.succeeded + self.failed + self.awaiting_credentials + self.quota_limited + self.interrupted
+        return self.attempted - outcomes
+
     @model_validator(mode="after")
     def check_outcomes(self):
-        # A poll in progress counts as attempted before it has an outcome.
-        outcomes = self.succeeded + self.failed + self.awaiting_credentials + self.quota_limited + self.interrupted
-        if outcomes > self.attempted:
+        if self.unfinished < 0:
             raise ValueError("Poll outcomes exceed attempted polls")
         return self
 
@@ -120,6 +123,9 @@ class LiveStatus(FrozenModel):
 
     @model_validator(mode="after")
     def coherent(self):
+        # Starting a new poll marks any abandoned attempt as interrupted.
+        if self.poll_counts.unfinished != int(self.status == "polling"):
+            raise ValueError("Unfinished poll count disagrees with live status")
         cap = self.capabilities
         if not cap.fixtures_and_results or cap.in_game_round_feed:
             raise ValueError("Unsupported provider capabilities")

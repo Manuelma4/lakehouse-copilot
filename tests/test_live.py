@@ -135,6 +135,15 @@ def client(registry):
     return TestClient(app)
 
 
+@pytest.mark.parametrize(("state", "attempted"), [("ready", 2), ("polling", 1), ("polling", 3)])
+def test_only_the_current_poll_can_be_unfinished(tmp_path, state, attempted):
+    status(tmp_path, snapshot=publish(tmp_path), status=state,
+           poll_counts=dict(attempted=attempted, succeeded=1, failed=0, awaiting_credentials=0,
+                            quota_limited=0, interrupted=0))
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    assert registry.provider_health("football-data")["status"] == "invalid_publication"
+
+
 def test_in_progress_poll_can_lack_a_terminal_outcome(tmp_path):
     snapshot = publish(tmp_path)
     status(tmp_path, snapshot=snapshot, status="polling",
