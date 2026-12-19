@@ -38,6 +38,10 @@ def utc_time(value: str) -> datetime:
     # Truncation by fromisoformat could move later evidence onto the cutoff.
     if re.search(r"[.,][0-9]{6}0*[1-9]", value):
         raise SnapshotError("Snapshot timestamps must be exact to microsecond precision")
+    # fromisoformat normalizes +00:60 to +01:00 and +00:00:60 to +00:01.
+    offset = re.search(r"[+-][0-9]{2}:?([0-9]{2})(?::?([0-9]{2}))?(?:[.,][0-9]+)?\Z", value)
+    if offset and any(int(part) >= 60 for part in offset.groups("00")):
+        raise SnapshotError("UTC offset minutes and seconds must be below 60")
     # A subsecond offset from UTC can be silently parsed as zero.
     if re.search(r"[+-][0-9]{2}(?::?[0-9]{2}){0,2}[.,]0*[1-9]", value):
         raise SnapshotError("Snapshot timestamps cannot use a fractional UTC offset")

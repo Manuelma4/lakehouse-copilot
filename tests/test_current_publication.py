@@ -263,6 +263,8 @@ def test_selector_contract_future_scope_and_path_boundaries(tmp_path, change):
 @pytest.mark.parametrize(("field", "stamp"), [
     ("collected_at", "0001-01-01T00:00:00+01:00"),
     ("selected_at", "9999-12-31T23:59:59-01:00"),
+    ("selected_at", "2026-10-06T15:00:00+00:60"),
+    ("selected_at", "2026-10-06T13:59:00-000060"),
     ("selected_at", "2026-10-06T14:00:00.0000001Z"),
     ("selected_at", "2026-10-06T14:00:00-00:00:00.000001"),
 ])
@@ -271,6 +273,11 @@ def test_selector_reports_unrepresentable_utc_instant(tmp_path, field, stamp):
     selector = select(tmp_path, package, **{field: stamp})
     with pytest.raises(PairError, match="invalid_publication_contract"):
         parse_publication(canonical(selector), "pandascore", NOW)
+
+
+def test_selector_accepts_offset_components_at_the_last_valid_second(tmp_path):
+    value = select(tmp_path, calendar(tmp_path), selected_at="2026-10-06T14:59:59+00:59:59")
+    assert parse_publication(canonical(value), "pandascore", NOW).selected_at == "2026-10-06T14:00:00.000000Z"
 
 
 def test_selector_hashes_original_decoded_fields_before_timestamp_normalization(tmp_path):
