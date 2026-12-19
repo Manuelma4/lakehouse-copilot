@@ -75,6 +75,13 @@ class LastPoll(FrozenModel):
     unsupported_rows: int = Field(ge=0, le=1_000_000)
     requests: int = Field(ge=0, le=1_000_000)
 
+    @model_validator(mode="after")
+    def check_rows(self):
+        # Unchanged rows may be omitted from both counts.
+        if self.changed_rows + self.unsupported_rows > self.source_rows:
+            raise ValueError("Last poll accounts for more rows than the source returned")
+        return self
+
 
 class Capabilities(FrozenModel):
     tier: Literal["free"]

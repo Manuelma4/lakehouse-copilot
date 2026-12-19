@@ -144,6 +144,19 @@ def test_only_the_current_poll_can_be_unfinished(tmp_path, state, attempted):
     assert registry.provider_health("football-data")["status"] == "invalid_publication"
 
 
+@pytest.mark.parametrize(("changed", "unsupported"), [(3, 0), (0, 3), (1, 2)])
+def test_last_poll_cannot_account_for_more_rows_than_collected(tmp_path, changed, unsupported):
+    snapshot = publish(tmp_path)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    for count in (3, 4):
+        status(tmp_path, snapshot=snapshot, last_poll=dict(
+            source_rows=count, changed_rows=changed, unsupported_rows=unsupported, requests=1))
+        assert registry.provider_health("football-data")["status"] == "ready"
+    status(tmp_path, snapshot=snapshot, last_poll=dict(
+        source_rows=2, changed_rows=changed, unsupported_rows=unsupported, requests=1))
+    assert registry.provider_health("football-data")["status"] == "invalid_publication"
+
+
 def test_in_progress_poll_can_lack_a_terminal_outcome(tmp_path):
     snapshot = publish(tmp_path)
     status(tmp_path, snapshot=snapshot, status="polling",
