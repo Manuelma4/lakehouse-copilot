@@ -57,6 +57,14 @@ class PollCounts(FrozenModel):
     quota_limited: int = Field(ge=0, le=10**12)
     interrupted: int = Field(ge=0, le=10**12)
 
+    @model_validator(mode="after")
+    def check_outcomes(self):
+        # A poll in progress counts as attempted before it has an outcome.
+        outcomes = self.succeeded + self.failed + self.awaiting_credentials + self.quota_limited + self.interrupted
+        if outcomes > self.attempted:
+            raise ValueError("Poll outcomes exceed attempted polls")
+        return self
+
 
 class LastPoll(FrozenModel):
     source_rows: int = Field(ge=0, le=1_000_000)

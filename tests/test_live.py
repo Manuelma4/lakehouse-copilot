@@ -109,7 +109,7 @@ def status(base, provider="football-data", snapshot=None, **changes):
                    poll_interval_seconds=60, last_error_code=None if snapshot else "awaiting_credentials",
                    latest_snapshot=snapshot.name if snapshot else None,
                    poll_counts=dict(attempted=1 if snapshot else 0, succeeded=1 if snapshot else 0,
-                                    failed=0, awaiting_credentials=0 if snapshot else 1, quota_limited=0, interrupted=0),
+                                    failed=0, awaiting_credentials=0, quota_limited=0, interrupted=0),
                    last_poll=dict(source_rows=1 if snapshot else 0, changed_rows=1 if snapshot else 0,
                                   unsupported_rows=0, requests=1 if snapshot else 0),
                    capabilities=dict(tier="free", update_mode="polled_rest",
@@ -133,6 +133,16 @@ def client(registry):
     app = FastAPI()
     app.include_router(create_live_router(registry))
     return TestClient(app)
+
+
+def test_in_progress_poll_can_lack_a_terminal_outcome(tmp_path):
+    snapshot = publish(tmp_path)
+    status(tmp_path, snapshot=snapshot, status="polling",
+           poll_counts=dict(attempted=2, succeeded=1, failed=0, awaiting_credentials=0,
+                            quota_limited=0, interrupted=0))
+    capture = LiveRegistry(tmp_path, clock=lambda: NOW).capture("football-data")
+    assert capture.status.poll_counts.attempted == 2
+    assert capture.dataset is not None
 
 
 def test_hot_reload_versions_replay_health_and_request_immutability(tmp_path):
@@ -272,6 +282,10 @@ def test_degraded_quota_and_expired_poll_keep_version_and_distinguish_age(tmp_pa
     {"last_success_at": ""},
     {"last_success_at": "2026-10-06T14:00:01Z"},
     {"last_success_at": "2026-10-06T14:00:00"},
+    {"poll_counts": dict(attempted=1, succeeded=1, failed=1, awaiting_credentials=0,
+                         quota_limited=0, interrupted=0)},
+    {"poll_counts": dict(attempted=2, succeeded=0, failed=0, awaiting_credentials=1,
+                         quota_limited=1, interrupted=1)},
     {"poll_counts": dict(attempted=True, succeeded=1, failed=0, awaiting_credentials=0,
                          quota_limited=0, interrupted=0)},
     {"last_error_code": "PRIVATE_TEST_TOKEN_DO_NOT_EXPOSE"},
