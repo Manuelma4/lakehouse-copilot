@@ -155,6 +155,35 @@ def test_calendar_facts_exclude_observation_clocks_and_keep_same_named_event_ids
     assert len(b.by_id) == 2
 
 
+def test_future_selection_preserves_the_pair_until_a_valid_reload(tmp_path):
+    old = publish(tmp_path, "pandascore", [match("pandascore", match_id="pandascore:7")])
+    select(tmp_path, calendar(tmp_path), old)
+    paired_status(tmp_path, old)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    before = registry.capture("pandascore")
+    assert before.state == "ready"
+
+    new = publish(tmp_path, "pandascore", [match("pandascore", revision=2, score_b=0, match_id="pandascore:7")])
+    upcoming = calendar(tmp_path, observed=NOW-timedelta(seconds=30))
+    paired_status(tmp_path, new)
+    clocks = dict(poll_id=2, collected=NOW-timedelta(seconds=25))
+    select(tmp_path, upcoming, new, **clocks, selected_at=timestamp(NOW+timedelta(seconds=1)))
+    rejected = registry.capture("pandascore")
+    assert rejected.state == "invalid_publication" and rejected.serving_last_good
+    assert rejected.dataset is before.dataset and rejected.calendar is before.calendar
+    assert rejected.publication is before.publication
+
+    # A rejected poll must not reserve its ID or displace either verified member.
+    selector = select(tmp_path, upcoming, new, **clocks, selected_at=timestamp(NOW))
+    after = registry.capture("pandascore")
+    assert after.state == "ready" and not after.serving_last_good
+    assert after.publication.fingerprint == selector["fingerprint"]
+    assert after.dataset.manifest["dataset_version"] == selector["canonical"]["dataset_version"]
+    assert after.calendar.manifest["dataset_version"] == selector["calendar"]["dataset_version"]
+    assert after.dataset.by_id["pandascore:7"].score_b == 0
+    assert before.dataset.by_id["pandascore:7"].score_b == 1
+
+
 def test_changed_bad_calendar_rejects_both_new_members_and_preserves_request_pair(tmp_path):
     old_snapshot = publish(tmp_path, "pandascore", [match("pandascore", match_id="pandascore:7")])
     old_calendar = calendar(tmp_path, [business(resolved=True)], links=["pandascore:7"])
