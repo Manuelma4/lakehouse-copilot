@@ -263,6 +263,8 @@ def test_selector_contract_future_scope_and_path_boundaries(tmp_path, change):
 @pytest.mark.parametrize(("field", "stamp"), [
     ("collected_at", "0001-01-01T00:00:00+01:00"),
     ("selected_at", "9999-12-31T23:59:59-01:00"),
+    ("selected_at", "2026-10-06T14:01:00Z:60"),
+    ("selected_at", "2026-10-06T14:00:00Z.000001"),
     ("selected_at", "2026-10-06T15:00:00+00:60"),
     ("selected_at", "2026-10-06T13:59:00-000060"),
     ("selected_at", "2026-10-06T14:00:00.0000001Z"),
