@@ -406,6 +406,22 @@ def test_known_poll_scope_and_legacy_unknown_scope_are_distinct(tmp_path):
     assert registry.provider_health("football-data")["status"] == "invalid_publication"
 
 
+def test_quota_status_keeps_requests_made_before_a_lower_limit_took_effect(tmp_path):
+    dataset = publish(tmp_path)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    budget = dict(limit=1, window_seconds=60, used=2, remaining=0)
+    status(tmp_path, snapshot=dataset, status="quota_limited", last_error_code="quota_exhausted",
+           poll_counts=dict(attempted=2, succeeded=1, failed=0, awaiting_credentials=0,
+                            quota_limited=1, interrupted=0), request_budget=budget)
+    health = registry.provider_health("football-data")
+    assert health["status"] == "quota_limited"
+    assert health["request_budget"] == budget
+    assert registry.capture("football-data").dataset is not None
+    for invalid in ({**budget, "used": 11}, {**budget, "remaining": 1}):
+        status(tmp_path, snapshot=dataset, request_budget=invalid)
+        assert registry.provider_health("football-data")["status"] == "invalid_publication"
+
+
 def test_selected_lower_request_budget_matches_the_producer_contract(tmp_path):
     dataset = publish(tmp_path)
     status(tmp_path, snapshot=dataset, request_budget=dict(limit=3, window_seconds=60, used=1, remaining=2))

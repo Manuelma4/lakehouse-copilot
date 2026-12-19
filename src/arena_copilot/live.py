@@ -133,8 +133,9 @@ class LiveStatus(FrozenModel):
             raise ValueError("Unexpected free provider score capability")
         budget = self.request_budget
         limit, window = (10, 60) if self.provider == "football-data" else (1000, 3600)
+        # A lower limit after restart does not erase requests still in the window.
         if (not 1 <= budget.limit <= limit or budget.window_seconds != window
-                or budget.used + budget.remaining != budget.limit):
+                or budget.used > limit or budget.remaining != max(0, budget.limit - budget.used)):
             raise ValueError("Invalid provider request budget")
         if self.status in ("ready", "empty") and self.last_success_at is None:
             raise ValueError("Successful status needs a successful collection timestamp")
