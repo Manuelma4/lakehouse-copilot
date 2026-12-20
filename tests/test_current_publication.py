@@ -426,3 +426,15 @@ def test_selector_reports_number_overflow_as_nonfinite_json(value):
     with pytest.raises(PairError, match="nonfinite_json"):
         parse_json(b'{"sample":' + value + b'}')
     assert parse_json(b'{"sample":1.25e1}') == {"sample": 12.5}
+
+
+def test_calendar_only_selector_cannot_match_status_naming_a_snapshot(tmp_path):
+    package = calendar(tmp_path)
+    snapshot = publish(tmp_path, "pandascore", [match("pandascore", match_id="pandascore:7")])
+    select(tmp_path, package)
+    paired_status(tmp_path, snapshot, poll_id=1)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    health = registry.provider_health("pandascore")
+    assert health["status_alignment"] == "different_collection"
+    assert health["status"] == "ready"
+    assert registry.capture("pandascore").dataset is None

@@ -61,7 +61,9 @@ alone cannot establish collection identity. Old status without a durable poll ID
 defaults to `unavailable`. An attempt after `selected_at` proves a later attempt;
 a successful status completed after that later attempt identifies a different
 collection, otherwise it identifies `newer_attempt`. A proven scope or selected
-canonical basename mismatch also identifies `different_collection`. Optional
+canonical basename mismatch also identifies `different_collection`. This includes
+status naming a snapshot when the selector contains only a calendar. The
+verified calendar remains available independently of that status. Optional
 typed status `poll_id` can prove `same_collection` with matching scope and
 compatible clocks. Missing attempt telemetry does not invalidate a verified
 fresh pair.

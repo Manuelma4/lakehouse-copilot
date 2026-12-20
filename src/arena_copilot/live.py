@@ -432,8 +432,8 @@ class LiveRegistry:
         if (status.source_scope is not None
                 and status.source_scope.model_dump() != publication.source_scope.model_dump(mode="json")):
             return "different_collection"
-        if (status.latest_snapshot is not None and publication.canonical is not None
-                and status.latest_snapshot != publication.canonical.basename):
+        if status.latest_snapshot is not None and (
+                publication.canonical is None or status.latest_snapshot != publication.canonical.basename):
             return "different_collection"
         if attempt is not None and attempt > selected:
             return ("different_collection" if status.status in ("ready", "empty")
