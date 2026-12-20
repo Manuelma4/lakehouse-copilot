@@ -400,6 +400,17 @@ def test_combined_filters_before_pagination_and_literal_search_have_bounded_scop
         assert api.get("/live/matches", params=dict(provider="football-data", date_to="9999-12-31")).status_code == 400
 
 
+@pytest.mark.parametrize(("provider", "scope"), [
+    ("football-data", dict(kind="competition_list", competition_codes=["pl"], phases=[], pages=1)),
+    ("football-data", dict(kind="competition_list", competition_codes=["PL"], phases=[], pages=2)),
+    ("pandascore", dict(kind="match_phases", competition_codes=[], phases=["past"], pages=1)),
+    ("pandascore", dict(kind="match_phases", competition_codes=[], phases=["past", "upcoming", "running"], pages=11)),
+])
+def test_status_scope_must_match_the_publication_contract(tmp_path, provider, scope):
+    status(tmp_path, provider, publish(tmp_path, provider), source_scope=scope)
+    assert LiveRegistry(tmp_path, clock=lambda: NOW).provider_health(provider)["status"] == "invalid_publication"
+
+
 def test_known_poll_scope_and_legacy_unknown_scope_are_distinct(tmp_path):
     dataset = publish(tmp_path)
     status(tmp_path, snapshot=dataset)

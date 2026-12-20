@@ -26,7 +26,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-from .current_publication import CalendarDataset, CurrentPublication, freeze, load_calendar, parse_publication, utc
+from .current_publication import CalendarDataset, CurrentPublication, PublicationScope, freeze, load_calendar, parse_publication, utc
 from .snapshot import Manifest, snapshot_fingerprint, utc_time, validate_snapshot
 
 Provider = Literal["football-data", "pandascore"]
@@ -100,9 +100,15 @@ class RequestBudget(FrozenModel):
 
 class SourceScope(FrozenModel):
     kind: Literal["competition_list", "match_phases"]
-    competition_codes: list[Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]{1,12}$")]] = Field(max_length=10)
+    competition_codes: list[Annotated[str, StringConstraints(pattern=r"^[A-Z0-9]{1,12}$")]] = Field(max_length=10)
     phases: list[Literal["past", "upcoming", "running"]] = Field(max_length=3)
-    pages: int = Field(ge=1, le=20)
+    pages: int = Field(ge=1, le=10)
+
+    @model_validator(mode="after")
+    def check_scope(self):
+        # Keep the JSON lists used by status and display clients.
+        PublicationScope.model_validate(self.model_dump())
+        return self
 
 
 class LiveStatus(FrozenModel):
@@ -153,16 +159,9 @@ class LiveStatus(FrozenModel):
         if self.last_change_at and self.last_success_at and self.last_change_at > self.last_success_at:
             raise ValueError("Publication change cannot follow successful collection")
         if self.source_scope is not None:
-            scope = self.source_scope
-            if (len(set(scope.competition_codes)) != len(scope.competition_codes)
-                    or len(set(scope.phases)) != len(scope.phases)):
-                raise ValueError("Duplicate source scope")
-            if (self.provider == "football-data" and
-                    (scope.kind != "competition_list" or not scope.competition_codes or scope.phases)):
-                raise ValueError("Invalid football polling scope")
-            if (self.provider == "pandascore" and
-                    (scope.kind != "match_phases" or scope.competition_codes or not scope.phases)):
-                raise ValueError("Invalid series polling scope")
+            expected = "competition_list" if self.provider == "football-data" else "match_phases"
+            if self.source_scope.kind != expected:
+                raise ValueError("Polling scope disagrees with provider")
         return self
 
 
