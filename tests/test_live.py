@@ -119,6 +119,8 @@ def status(base, provider="football-data", snapshot=None, **changes):
                                        window_seconds=60 if provider == "football-data" else 3600,
                                        used=1 if snapshot else 0,
                                        remaining=(10 if provider == "football-data" else 1000)-(1 if snapshot else 0)))
+    if changes.get("last_success_at") and not snapshot:
+        payload["poll_counts"].update(attempted=1, succeeded=1)
     payload.update(changes)
     destination = base / provider / "snapshots/LIVE_STATUS.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -155,6 +157,17 @@ def test_last_poll_cannot_account_for_more_rows_than_collected(tmp_path, changed
     status(tmp_path, snapshot=snapshot, last_poll=dict(
         source_rows=2, changed_rows=changed, unsupported_rows=unsupported, requests=1))
     assert registry.provider_health("football-data")["status"] == "invalid_publication"
+
+
+def test_success_timestamps_must_agree_with_the_poll_history(tmp_path):
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    counts = dict(attempted=1, succeeded=1, failed=0, awaiting_credentials=0, quota_limited=0, interrupted=0)
+    for changes in (dict(last_change_at=timestamp(NOW)), dict(poll_counts=counts),
+                    dict(status="empty", last_success_at=timestamp(NOW), poll_counts=dict(counts, attempted=0, succeeded=0))):
+        status(tmp_path, **changes)
+        assert registry.provider_health("football-data")["status"] == "invalid_publication"
+    status(tmp_path, status="empty", last_success_at=timestamp(NOW), poll_counts=counts)
+    assert registry.provider_health("football-data")["status"] == "empty"
 
 
 def test_in_progress_poll_can_lack_a_terminal_outcome(tmp_path):

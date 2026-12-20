@@ -150,6 +150,10 @@ class LiveStatus(FrozenModel):
         if (not 1 <= budget.limit <= limit or budget.window_seconds != window
                 or budget.used > limit or budget.remaining != max(0, budget.limit - budget.used)):
             raise ValueError("Invalid provider request budget")
+        if bool(self.poll_counts.succeeded) != (self.last_success_at is not None):
+            raise ValueError("Success timestamp disagrees with completed polls")
+        if self.last_change_at is not None and self.last_success_at is None:
+            raise ValueError("A published change requires a successful poll")
         if self.status in ("ready", "empty") and self.last_success_at is None:
             raise ValueError("Successful status needs a successful collection timestamp")
         if self.status == "ready" and self.latest_snapshot is None:
