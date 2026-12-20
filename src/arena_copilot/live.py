@@ -158,6 +158,8 @@ class LiveStatus(FrozenModel):
             raise ValueError("Successful status needs a successful collection timestamp")
         if self.status == "ready" and self.latest_snapshot is None:
             raise ValueError("Ready status needs a snapshot")
+        if self.status == "empty" and self.latest_snapshot is not None:
+            raise ValueError("Empty status cannot select a snapshot")
         if self.latest_snapshot is not None and (self.last_success_at is None or self.last_change_at is None):
             raise ValueError("Published data needs successful collection and change timestamps")
         if self.last_change_at and self.last_success_at and self.last_change_at > self.last_success_at:

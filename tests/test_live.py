@@ -487,3 +487,15 @@ def test_symlink_publications_are_never_followed(tmp_path):
     broken = registry.matches("football-data")
     assert broken["status"] == "invalid_publication" and broken["publication_error_code"] == "unsafe_path"
     assert broken["rows"] == original["rows"]
+
+
+def test_empty_status_cannot_select_a_snapshot(tmp_path):
+    snapshot = publish(tmp_path)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    status(tmp_path, snapshot=snapshot, status="empty")
+    assert registry.provider_health("football-data")["status"] == "invalid_publication"
+    status(tmp_path, snapshot=snapshot)
+    assert registry.provider_health("football-data")["status"] == "ready"
+    status(tmp_path, snapshot=snapshot, status="empty")
+    health = registry.provider_health("football-data")
+    assert health["status"] == "invalid_publication" and health["serving_last_good"]
