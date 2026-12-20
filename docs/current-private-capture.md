@@ -65,8 +65,9 @@ canonical basename mismatch also identifies `different_collection`. This include
 status naming a snapshot when the selector contains only a calendar. The
 verified calendar remains available independently of that status. Optional
 typed status `poll_id` can prove `same_collection` with matching scope and
-compatible clocks. Missing attempt telemetry does not invalidate a verified
-fresh pair.
+compatible clocks. A status that supplies an ID must also record at least one
+attempt and its start time. Missing attempt telemetry does not invalidate a
+verified fresh pair.
 
 Health includes publication fingerprint, poll identity and collection/selection
 clocks, calendar version/fingerprint/facts version, calendar observation cutoff,

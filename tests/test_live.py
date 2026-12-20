@@ -499,3 +499,18 @@ def test_empty_status_cannot_select_a_snapshot(tmp_path):
     status(tmp_path, snapshot=snapshot, status="empty")
     health = registry.provider_health("football-data")
     assert health["status"] == "invalid_publication" and health["serving_last_good"]
+
+
+def test_durable_poll_id_requires_a_recorded_attempt(tmp_path):
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    status(tmp_path)
+    assert registry.provider_health("football-data")["status"] == "awaiting_credentials"
+    status(tmp_path, poll_id=1, last_attempt_at=timestamp(NOW))
+    assert registry.provider_health("football-data")["status"] == "invalid_publication"
+
+    snapshot = publish(tmp_path)
+    status(tmp_path, snapshot=snapshot, poll_id=1)
+    assert registry.provider_health("football-data")["status"] == "ready"
+    status(tmp_path, snapshot=snapshot, poll_id=1, last_attempt_at=None)
+    health = registry.provider_health("football-data")
+    assert health["status"] == "invalid_publication" and health["serving_last_good"]

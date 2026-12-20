@@ -136,6 +136,8 @@ class LiveStatus(FrozenModel):
 
     @model_validator(mode="after")
     def coherent(self):
+        if self.poll_id is not None and (not self.poll_counts.attempted or self.last_attempt_at is None):
+            raise ValueError("A poll ID requires a recorded attempt and start time")
         # Starting a new poll marks any abandoned attempt as interrupted.
         if self.poll_counts.unfinished != int(self.status == "polling"):
             raise ValueError("Unfinished poll count disagrees with live status")
