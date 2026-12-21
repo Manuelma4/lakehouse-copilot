@@ -459,3 +459,16 @@ def test_previous_success_cannot_confirm_an_unfinished_or_failed_collection(tmp_
                             last_error_code="network_timeout" if outcome == "degraded" else None)
     payload["poll_counts"].update(attempted=2, failed=int(outcome == "degraded"))
     assert LiveRegistry._alignment(LiveStatus.model_validate(payload), publication) == "different_collection"
+
+
+@pytest.mark.parametrize("poll_id, expected", [(1, "different_collection"), (2, "newer_attempt")])
+def test_failure_at_selection_time_uses_poll_order_to_break_ties(tmp_path, poll_id, expected):
+    value = select(tmp_path, calendar(tmp_path))
+    paired_status(tmp_path, poll_id=poll_id, status="degraded", last_error_code="network_timeout",
+                  last_attempt_at=value["selected_at"], last_success_at=value["selected_at"],
+                  poll_counts=dict(attempted=2, succeeded=1, failed=1, awaiting_credentials=0,
+                                   quota_limited=0, interrupted=0))
+    capture = LiveRegistry(tmp_path, clock=lambda: NOW).capture("pandascore")
+    assert capture.status_alignment == expected
+    assert capture.state == ("degraded" if poll_id == 2 else "ready")
+    assert capture.calendar is not None and capture.publication.fingerprint == value["fingerprint"]

@@ -440,7 +440,11 @@ class LiveRegistry:
         if status.latest_snapshot is not None and (
                 publication.canonical is None or status.latest_snapshot != publication.canonical.basename):
             return "different_collection"
-        if attempt is not None and attempt > selected:
+        # A restart can begin on the same clock tick as selection. Only use
+        # poll ordering to break ties within the matching provider scope.
+        later_poll = (attempt == selected and status.source_scope is not None
+                      and status.poll_id is not None and status.poll_id > publication.poll_id)
+        if later_poll or (attempt is not None and attempt > selected):
             return ("different_collection" if status.status in ("ready", "empty")
                     and success is not None and success >= attempt else "newer_attempt")
         # Clocks can coincide across distinct polls. Older status contracts lack
