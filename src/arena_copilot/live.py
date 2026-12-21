@@ -453,7 +453,8 @@ class LiveRegistry:
             return "unavailable"
         # A failed or pending attempt still carries the previous success clock.
         if (status.status in ("ready", "empty") and (status.latest_snapshot is None) == (publication.canonical is None)
-                and status.poll_id == publication.poll_id and success is not None and success >= collected
+                and status.poll_id == publication.poll_id and attempt is not None and success is not None
+                and attempt <= collected <= selected <= success
                 and status.source_scope is not None
                 and status.source_scope.model_dump() == publication.source_scope.model_dump(mode="json")):
             return "same_collection"

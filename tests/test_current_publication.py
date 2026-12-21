@@ -472,3 +472,18 @@ def test_failure_at_selection_time_uses_poll_order_to_break_ties(tmp_path, poll_
     assert capture.status_alignment == expected
     assert capture.state == ("degraded" if poll_id == 2 else "ready")
     assert capture.calendar is not None and capture.publication.fingerprint == value["fingerprint"]
+
+
+@pytest.mark.parametrize("start, finish, expected", [
+    (50, 40, "same_collection"),
+    (49, 40, "different_collection"),
+    (50, 41, "different_collection"),
+])
+def test_matching_poll_must_span_collection_and_selection(tmp_path, start, finish, expected):
+    value = select(tmp_path, calendar(tmp_path))
+    paired_status(tmp_path, poll_id=value["poll_id"],
+                  last_attempt_at=timestamp(NOW - timedelta(seconds=start)),
+                  last_success_at=timestamp(NOW - timedelta(seconds=finish)))
+    capture = LiveRegistry(tmp_path, clock=lambda: NOW).capture("pandascore")
+    assert capture.status_alignment == expected
+    assert capture.calendar is not None and capture.state == "ready"

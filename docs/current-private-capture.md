@@ -64,8 +64,12 @@ collection, otherwise it identifies `newer_attempt`. A proven scope or selected
 canonical basename mismatch also identifies `different_collection`. This includes
 status naming a snapshot when the selector contains only a calendar. The
 verified calendar remains available independently of that status. Optional
-typed status `poll_id` can prove `same_collection` with matching scope and
-compatible clocks. A status that supplies an ID must also record at least one
+typed status `poll_id` can establish `same_collection` only for a successful
+poll with matching scope and snapshot state. The poll must start by
+`collected_at` and finish at or after `selected_at`. For example, a poll
+starting one second after collection cannot confirm the pair, even with
+the same ID. If an attempt starts exactly at selection, a higher poll ID
+within the same scope distinguishes a later attempt. A status that supplies an ID must also record at least one
 attempt and its start time. Missing attempt telemetry does not invalidate a
 verified fresh pair.
 
