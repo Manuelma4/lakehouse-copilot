@@ -514,3 +514,16 @@ def test_durable_poll_id_requires_a_recorded_attempt(tmp_path):
     status(tmp_path, snapshot=snapshot, poll_id=1, last_attempt_at=None)
     health = registry.provider_health("football-data")
     assert health["status"] == "invalid_publication" and health["serving_last_good"]
+
+
+@pytest.mark.parametrize("outcome", ["ready", "empty"])
+def test_success_cannot_predate_the_current_attempt(tmp_path, outcome):
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    snapshot = publish(tmp_path) if outcome == "ready" else None
+    fields = dict(snapshot=snapshot, status=outcome, poll_id=1, last_error_code=None,
+                  last_success_at=timestamp(NOW), last_attempt_at=timestamp(NOW))
+    status(tmp_path, **fields)
+    assert registry.provider_health("football-data")["status"] == outcome
+    fields["last_success_at"] = timestamp(NOW - timedelta(microseconds=1))
+    status(tmp_path, **fields)
+    assert registry.provider_health("football-data")["status"] == "invalid_publication"

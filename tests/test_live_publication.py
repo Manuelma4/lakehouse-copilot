@@ -347,7 +347,7 @@ def newer_capture(source, *, degraded):
     status(source, snapshot=snapshot, status="degraded" if degraded else "ready",
            last_success_at=timestamp(NOW + timedelta(minutes=4, seconds=50)),
            last_change_at=timestamp(NOW + timedelta(minutes=4, seconds=40)),
-           last_attempt_at=timestamp(NOW + timedelta(minutes=5)),
+           last_attempt_at=timestamp(NOW + timedelta(minutes=5 if degraded else 4)),
            last_error_code="provider_unavailable" if degraded else None)
     return LiveRegistry(source, clock=lambda: NOW + timedelta(minutes=5))
 

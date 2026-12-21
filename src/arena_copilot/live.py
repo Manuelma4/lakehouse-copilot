@@ -158,6 +158,9 @@ class LiveStatus(FrozenModel):
             raise ValueError("A published change requires a successful poll")
         if self.status in ("ready", "empty") and self.last_success_at is None:
             raise ValueError("Successful status needs a successful collection timestamp")
+        if (self.status in ("ready", "empty") and self.last_attempt_at and self.last_success_at
+                and self.last_success_at < self.last_attempt_at):
+            raise ValueError("A successful poll cannot finish before it starts")
         if self.status == "ready" and self.latest_snapshot is None:
             raise ValueError("Ready status needs a snapshot")
         if self.status == "empty" and self.latest_snapshot is not None:
