@@ -438,3 +438,24 @@ def test_calendar_only_selector_cannot_match_status_naming_a_snapshot(tmp_path):
     assert health["status_alignment"] == "different_collection"
     assert health["status"] == "ready"
     assert registry.capture("pandascore").dataset is None
+
+
+def test_empty_status_cannot_confirm_a_selected_snapshot(tmp_path):
+    snapshot = publish(tmp_path, "pandascore", [match("pandascore", match_id="pandascore:7")])
+    select(tmp_path, calendar(tmp_path), snapshot)
+    paired_status(tmp_path, poll_id=1)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    health = registry.provider_health("pandascore")
+    assert health["status_alignment"] == "different_collection"
+    assert registry.capture("pandascore").dataset is not None
+
+
+@pytest.mark.parametrize("outcome", ["degraded", "polling"])
+def test_previous_success_cannot_confirm_an_unfinished_or_failed_collection(tmp_path, outcome):
+    value = select(tmp_path, calendar(tmp_path), poll_id=2)
+    publication = parse_publication(canonical(value), "pandascore", NOW)
+    payload = paired_status(tmp_path, poll_id=2, status=outcome,
+                            last_attempt_at=value["collected_at"], last_success_at=value["collected_at"],
+                            last_error_code="network_timeout" if outcome == "degraded" else None)
+    payload["poll_counts"].update(attempted=2, failed=int(outcome == "degraded"))
+    assert LiveRegistry._alignment(LiveStatus.model_validate(payload), publication) == "different_collection"

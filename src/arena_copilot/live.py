@@ -447,7 +447,9 @@ class LiveRegistry:
         # the durable poll identity needed to assert same_collection.
         if status.poll_id is None:
             return "unavailable"
-        if (status.poll_id == publication.poll_id and success is not None and success >= collected
+        # A failed or pending attempt still carries the previous success clock.
+        if (status.status in ("ready", "empty") and (status.latest_snapshot is None) == (publication.canonical is None)
+                and status.poll_id == publication.poll_id and success is not None and success >= collected
                 and status.source_scope is not None
                 and status.source_scope.model_dump() == publication.source_scope.model_dump(mode="json")):
             return "same_collection"
