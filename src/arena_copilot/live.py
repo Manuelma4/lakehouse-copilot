@@ -296,7 +296,6 @@ class Capture:
 @dataclass
 class Entry:
     dataset: Dataset | None = None
-    status: LiveStatus | None = None
     signature: str | None = None
     failed_signature: str | None = None
     retry_at: datetime | None = None
@@ -464,7 +463,6 @@ class LiveRegistry:
         """Commit a fully validated pair to one immutable per-request pointer."""
         # A cached pair remains usable, but its previous attempt cannot certify this read.
         status, status_error = None, None
-        entry.status = None
         try:
             status_body = _read(self.root / provider / "snapshots/LIVE_STATUS.json", STATUS_LIMIT)
             now = self._now()
@@ -473,7 +471,6 @@ class LiveRegistry:
                     (replacement.last_attempt_at, replacement.last_success_at, replacement.last_change_at) if value):
                 raise PublicationError("invalid_status")
             status = replacement
-            entry.status = status
         except FileNotFoundError:
             now, status_error = self._now(), "status_missing"
         except Exception:
@@ -537,17 +534,17 @@ class LiveRegistry:
                 selector = _read(self.root / provider / "snapshots/CURRENT_PUBLICATION.json", STATUS_LIMIT)
             except FileNotFoundError:
                 if entry.paired_seen:
-                    return Capture(provider, entry.dataset, entry.status, "invalid_publication",
+                    return Capture(provider, entry.dataset, None, "invalid_publication",
                                    "paired_selector_missing", self._now(),
                                    entry.publication is not None or entry.dataset is not None, entry.calendar,
-                                   entry.publication, "paired", self._alignment(entry.status, entry.publication))
+                                   entry.publication, "paired", "unavailable")
             except Exception:
                 entry.paired_seen = True
-                return Capture(provider, entry.dataset, entry.status, "invalid_publication",
+                return Capture(provider, entry.dataset, None, "invalid_publication",
                                "invalid_paired_publication", self._now(),
                                entry.publication is not None or entry.dataset is not None,
                                entry.calendar, entry.publication, "paired",
-                               self._alignment(entry.status, entry.publication) if entry.publication else "unavailable")
+                               "unavailable")
             else:
                 entry.paired_seen = True
                 return self._paired_capture(provider, entry, selector)
@@ -568,7 +565,6 @@ class LiveRegistry:
                        (status.last_attempt_at, status.last_success_at, status.last_change_at) if value):
                     raise PublicationError("future_timestamp")
                 if status.latest_snapshot is None:
-                    entry.status = status
                     state = status.status if entry.dataset is None else "degraded"
                     return Capture(provider, entry.dataset, status, state, None, now, entry.dataset is not None)
                 snapshot_dir = directory / status.latest_snapshot
@@ -576,7 +572,7 @@ class LiveRegistry:
                 signature = hashlib.sha256((status.latest_snapshot + content_signature).encode()).hexdigest()
                 if signature != entry.signature:
                     if (signature == entry.failed_signature and entry.retry_at is not None and now < entry.retry_at):
-                        return Capture(provider, entry.dataset, entry.status, "invalid_publication", entry.failure,
+                        return Capture(provider, entry.dataset, None, "invalid_publication", entry.failure,
                                        now, entry.dataset is not None)
                     try:
                         replacement = self._load(snapshot_dir, files, provider, now)
@@ -586,20 +582,19 @@ class LiveRegistry:
                         raise
                     entry.dataset, entry.signature = replacement, signature
                     entry.failed_signature = entry.retry_at = entry.failure = None
-                entry.status = status
                 return Capture(provider, entry.dataset, status, status.status, None, now,
                                status.status in ("degraded", "quota_limited", "awaiting_credentials"))
             except FileNotFoundError:
                 now = now or self._now()
                 state, code = ("invalid_publication", "snapshot_missing") if status_read else ("not_connected", "status_missing")
-                return Capture(provider, entry.dataset, entry.status, state, code, now,
+                return Capture(provider, entry.dataset, None, state, code, now,
                                entry.dataset is not None)
             except Exception as error:
                 now = now or self._now()
                 # Do not leak validation bodies, exception strings or paths.
                 code = str(error) if isinstance(error, PublicationError) else "invalid_publication"
                 entry.failure = code
-                return Capture(provider, entry.dataset, entry.status, "invalid_publication", code, now,
+                return Capture(provider, entry.dataset, None, "invalid_publication", code, now,
                                entry.dataset is not None)
 
     @staticmethod

@@ -74,6 +74,9 @@ attempt and its start time. Missing attempt telemetry does not invalidate a
 verified fresh pair. If the status file disappears or fails validation,
 `status_alignment` becomes `unavailable`. The reader omits the previous
 attempt and request budget until it can read a valid status again.
+A missing or unreadable selector after paired selection also suppresses
+attempt telemetry. Cached data stays available as the last good pair.
+Legacy readers likewise discard telemetry when the status read fails.
 
 Health includes publication fingerprint, poll identity and collection/selection
 clocks, calendar version/fingerprint/facts version, calendar observation cutoff,

@@ -506,3 +506,30 @@ def test_warm_reader_cannot_reuse_lost_attempt_telemetry(tmp_path, error):
     assert health["producer_status"] is None and health["request_budget"] is None
     paired_status(tmp_path, poll_id=1)
     assert registry.provider_health("pandascore")["status_alignment"] == "same_collection"
+
+
+@pytest.mark.parametrize("unreadable", [False, True])
+def test_selector_failure_keeps_the_pair_without_replaying_status(tmp_path, unreadable):
+    select(tmp_path, calendar(tmp_path))
+    paired_status(tmp_path, poll_id=1)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    before = registry.capture("pandascore")
+    assert before.status_alignment == "same_collection"
+    folder = tmp_path / "pandascore/snapshots"
+    pointer = folder / "CURRENT_PUBLICATION.json"
+    original = pointer.read_bytes()
+    pointer.unlink()
+    if unreadable:
+        pointer.mkdir()
+    (folder / "LIVE_STATUS.json").unlink()
+
+    health = registry.provider_health("pandascore")
+    assert health["status"] == "invalid_publication" and health["serving_last_good"]
+    assert health["status_alignment"] == "unavailable"
+    assert health["request_budget"] is None and health["producer_status"] is None
+    assert registry.capture("pandascore").calendar is before.calendar
+    if unreadable:
+        pointer.rmdir()
+    pointer.write_bytes(original)
+    paired_status(tmp_path, poll_id=1)
+    assert registry.provider_health("pandascore")["status_alignment"] == "same_collection"

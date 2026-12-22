@@ -308,6 +308,7 @@ def test_degraded_quota_and_expired_poll_keep_version_and_distinguish_age(tmp_pa
     (tmp_path / "football-data/snapshots/LIVE_STATUS.json").unlink()
     missing = registry.matches("football-data")
     assert missing["status"] == "not_connected" and missing["serving_last_good"]
+    assert missing["producer_status"] is None and missing["request_budget"] is None
     assert missing["rows"] == before["rows"]
 
 
@@ -334,6 +335,7 @@ def test_bad_status_retains_last_good_and_never_exposes_source_values(tmp_path, 
     status(tmp_path, snapshot=snapshot, **bad)
     after = registry.matches("football-data")
     assert after["status"] == "invalid_publication" and after["serving_last_good"]
+    assert after["producer_status"] is None and after["request_budget"] is None
     assert after["rows"] == before["rows"] and after["dataset_version"] == before["dataset_version"]
     assert "PRIVATE_TEST_TOKEN" not in json.dumps(after)
 
