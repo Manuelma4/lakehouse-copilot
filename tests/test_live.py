@@ -529,3 +529,26 @@ def test_success_cannot_predate_the_current_attempt(tmp_path, outcome):
     fields["last_success_at"] = timestamp(NOW - timedelta(microseconds=1))
     status(tmp_path, **fields)
     assert registry.provider_health("football-data")["status"] == "invalid_publication"
+
+
+def test_status_error_cannot_replace_the_cached_snapshot_failure(tmp_path, monkeypatch):
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    status(tmp_path, snapshot=publish(tmp_path))
+    good = registry.capture("football-data").dataset
+    bad = publish(tmp_path, rows=[match(revision=2)], manifest_changes={"providers": ["pandascore"]})
+    status(tmp_path, snapshot=bad)
+    assert registry.capture("football-data").error == "snapshot_provider_mismatch"
+
+    with monkeypatch.context() as patch:
+        patch.setattr(registry, "_load", lambda *args: pytest.fail("unexpected retry"))
+        status(tmp_path, snapshot=bad, last_success_at=timestamp(NOW + timedelta(seconds=1)))
+        assert registry.capture("football-data").error == "future_timestamp"
+        status(tmp_path, snapshot=bad)
+        cached = registry.capture("football-data")
+        assert cached.error == "snapshot_provider_mismatch"
+        assert cached.serving_last_good and cached.dataset is good
+
+    status(tmp_path, snapshot=publish(tmp_path, rows=[match(revision=3)]))
+    recovered = registry.capture("football-data")
+    assert recovered.state == "ready" and recovered.dataset is not good
+    registry.close()

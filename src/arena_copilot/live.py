@@ -231,6 +231,12 @@ class PublicationError(ValueError):
     """Sanitized diagnostic category; never contains a source payload/token."""
 
 
+def _publication_code(error: Exception) -> str:
+    if isinstance(error, FileNotFoundError):
+        return "snapshot_missing"
+    return str(error) if isinstance(error, PublicationError) else "invalid_publication"
+
+
 def _json(raw):
     def unique(pairs):
         result = {}
@@ -519,8 +525,7 @@ class LiveRegistry:
             return Capture(provider, entry.dataset, status, state, status_error, now, bool(failure_status),
                            entry.calendar, selected, "paired", alignment)
         except Exception:
-            entry.failure = "invalid_paired_publication"
-            return Capture(provider, entry.dataset, status, "invalid_publication", entry.failure, now,
+            return Capture(provider, entry.dataset, status, "invalid_publication", "invalid_paired_publication", now,
                            entry.publication is not None or entry.dataset is not None,
                            entry.calendar, entry.publication, "paired",
                            self._alignment(status, entry.publication) if entry.publication else "unavailable")
@@ -576,7 +581,9 @@ class LiveRegistry:
                                        now, entry.dataset is not None)
                     try:
                         replacement = self._load(snapshot_dir, files, provider, now)
-                    except Exception:
+                    except Exception as error:
+                        # Keep the diagnostic tied to this snapshot across unrelated status errors.
+                        entry.failure = _publication_code(error)
                         entry.failed_signature = signature
                         entry.retry_at = now + timedelta(seconds=min(status.poll_interval_seconds, 60))
                         raise
@@ -592,8 +599,7 @@ class LiveRegistry:
             except Exception as error:
                 now = now or self._now()
                 # Do not leak validation bodies, exception strings or paths.
-                code = str(error) if isinstance(error, PublicationError) else "invalid_publication"
-                entry.failure = code
+                code = _publication_code(error)
                 return Capture(provider, entry.dataset, None, "invalid_publication", code, now,
                                entry.dataset is not None)
 
