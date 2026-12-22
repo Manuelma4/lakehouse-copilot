@@ -71,7 +71,9 @@ starting one second after collection cannot confirm the pair, even with
 the same ID. If an attempt starts exactly at selection, a higher poll ID
 within the same scope distinguishes a later attempt. A status that supplies an ID must also record at least one
 attempt and its start time. Missing attempt telemetry does not invalidate a
-verified fresh pair.
+verified fresh pair. If the status file disappears or fails validation,
+`status_alignment` becomes `unavailable`. The reader omits the previous
+attempt and request budget until it can read a valid status again.
 
 Health includes publication fingerprint, poll identity and collection/selection
 clocks, calendar version/fingerprint/facts version, calendar observation cutoff,

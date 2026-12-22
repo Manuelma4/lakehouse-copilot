@@ -487,3 +487,22 @@ def test_matching_poll_must_span_collection_and_selection(tmp_path, start, finis
     capture = LiveRegistry(tmp_path, clock=lambda: NOW).capture("pandascore")
     assert capture.status_alignment == expected
     assert capture.calendar is not None and capture.state == "ready"
+
+
+@pytest.mark.parametrize("error", ["status_missing", "invalid_status"])
+def test_warm_reader_cannot_reuse_lost_attempt_telemetry(tmp_path, error):
+    select(tmp_path, calendar(tmp_path))
+    paired_status(tmp_path, poll_id=1)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    assert registry.provider_health("pandascore")["status_alignment"] == "same_collection"
+    path = tmp_path / "pandascore/snapshots/LIVE_STATUS.json"
+    if error == "status_missing":
+        path.unlink()
+    else:
+        path.write_text("{")
+    health = registry.provider_health("pandascore")
+    assert health["status"] == "ready" and health["publication_error_code"] == error
+    assert health["status_alignment"] == "unavailable"
+    assert health["producer_status"] is None and health["request_budget"] is None
+    paired_status(tmp_path, poll_id=1)
+    assert registry.provider_health("pandascore")["status_alignment"] == "same_collection"

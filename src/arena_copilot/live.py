@@ -462,7 +462,9 @@ class LiveRegistry:
 
     def _paired_capture(self, provider, entry, body):
         """Commit a fully validated pair to one immutable per-request pointer."""
-        status, status_error = entry.status, None
+        # A cached pair remains usable, but its previous attempt cannot certify this read.
+        status, status_error = None, None
+        entry.status = None
         try:
             status_body = _read(self.root / provider / "snapshots/LIVE_STATUS.json", STATUS_LIMIT)
             now = self._now()
