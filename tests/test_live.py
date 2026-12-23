@@ -531,6 +531,27 @@ def test_success_cannot_predate_the_current_attempt(tmp_path, outcome):
     assert registry.provider_health("football-data")["status"] == "invalid_publication"
 
 
+@pytest.mark.parametrize("warm", [False, True])
+def test_legacy_manifest_time_is_checked_against_each_capture(tmp_path, warm):
+    now = NOW
+    status(tmp_path, snapshot=publish(tmp_path, manifest_changes={"generated_at": timestamp(NOW)}))
+    registry = LiveRegistry(tmp_path, clock=lambda: now)
+    prior = registry.capture("football-data").dataset if warm else None
+
+    # Status clocks are still valid, but the manifest is one second ahead.
+    now -= timedelta(seconds=1)
+    early = registry.capture("football-data")
+    assert early.error == "future_timestamp" and early.state == "invalid_publication"
+    assert early.dataset is prior and early.serving_last_good is warm
+
+    now = NOW
+    current = registry.capture("football-data")
+    assert current.state == "ready" and current.error is None
+    assert current.dataset is not None
+    if warm:
+        assert current.dataset is prior
+
+
 def test_status_error_cannot_replace_the_cached_snapshot_failure(tmp_path, monkeypatch):
     registry = LiveRegistry(tmp_path, clock=lambda: NOW)
     status(tmp_path, snapshot=publish(tmp_path))

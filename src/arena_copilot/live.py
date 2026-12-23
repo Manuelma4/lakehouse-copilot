@@ -231,6 +231,12 @@ class PublicationError(ValueError):
     """Sanitized diagnostic category; never contains a source payload/token."""
 
 
+class _FutureManifest(PublicationError):
+    def __init__(self, generated_at: datetime):
+        super().__init__("future_timestamp")
+        self.generated_at = generated_at
+
+
 def _publication_code(error: Exception) -> str:
     if isinstance(error, FileNotFoundError):
         return "snapshot_missing"
@@ -386,8 +392,10 @@ class LiveRegistry:
         if manifest["dataset_version"] != SNAPSHOT_NAME.fullmatch(directory.name).group(1):
             raise PublicationError("snapshot_version_mismatch")
         cutoff, generated = utc_time(manifest["as_of"]), utc_time(manifest["generated_at"])
-        if not cutoff <= generated <= now:
+        if cutoff > generated:
             raise PublicationError("future_timestamp")
+        if generated > now:
+            raise _FutureManifest(generated)
         if set(files) != {"manifest.json", *manifest["files"]}:
             raise PublicationError("snapshot_inventory_mismatch")
         # Copy verified exact bytes once. Snapshot's established validator reads
@@ -586,9 +594,14 @@ class LiveRegistry:
                         entry.failure = _publication_code(error)
                         entry.failed_signature = signature
                         entry.retry_at = now + timedelta(seconds=min(status.poll_interval_seconds, 60))
+                        if isinstance(error, _FutureManifest):
+                            entry.retry_at = min(entry.retry_at, error.generated_at)
                         raise
                     entry.dataset, entry.signature = replacement, signature
                     entry.failed_signature = entry.retry_at = entry.failure = None
+                elif utc_time(entry.dataset.manifest["generated_at"]) > now:
+                    # An unchanged signature does not imply a monotonic wall clock.
+                    raise PublicationError("future_timestamp")
                 return Capture(provider, entry.dataset, status, status.status, None, now,
                                status.status in ("degraded", "quota_limited", "awaiting_credentials"))
             except FileNotFoundError:
