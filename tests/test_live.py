@@ -297,9 +297,13 @@ def test_degraded_quota_and_expired_poll_keep_version_and_distinguish_age(tmp_pa
     failed = registry.matches("football-data")
     assert failed["status"] == "degraded" and failed["serving_last_good"]
     assert failed["last_error_code"] == "network_timeout"
+    assert failed["stale"] and failed["poll_age_seconds"] == 10
     assert failed["dataset_version"] == before["dataset_version"] and failed["rows"] == before["rows"]
     status(tmp_path, snapshot=snapshot, status="quota_limited", last_error_code="quota_exhausted")
-    assert registry.provider_health("football-data")["status"] == "quota_limited"
+    limited = registry.provider_health("football-data")
+    assert limited["status"] == "quota_limited" and limited["stale"]
+    status(tmp_path, snapshot=snapshot)
+    assert not registry.provider_health("football-data")["stale"]
     clock[0] += timedelta(minutes=5)
     status(tmp_path, snapshot=snapshot)
     stale = registry.provider_health("football-data")

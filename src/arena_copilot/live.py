@@ -626,7 +626,7 @@ class LiveRegistry:
         threshold = max(120, 2 * status.poll_interval_seconds) if status else 120 if publication else None
         stale = (poll_age is None or threshold is None or poll_age > threshold
                  or capture.state in ("invalid_publication", "not_connected")
-                 or publication is not None and capture.serving_last_good)
+                 or capture.serving_last_good)
         state = "stale" if stale and capture.state == "ready" else capture.state
         return dict(provider=capture.provider, data_kind="api", status=state,
                     producer_status=status.status if status else None, snapshot_available=dataset is not None,
