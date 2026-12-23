@@ -304,6 +304,14 @@ class Capture:
     selection_mode: Literal["paired", "legacy"] = "legacy"
     status_alignment: Literal["same_collection", "newer_attempt", "different_collection", "unavailable"] = "unavailable"
 
+    @property
+    def freshness_status(self) -> LiveStatus | None:
+        """A legacy poll without a snapshot cannot refresh retained rows."""
+        if (self.selection_mode == "legacy" and self.dataset is not None
+                and self.status and self.status.latest_snapshot is None):
+            return None
+        return self.status
+
 
 @dataclass
 class Entry:
@@ -620,7 +628,8 @@ class LiveRegistry:
     def _envelope(capture: Capture, **extra):
         status, dataset, publication, calendar = capture.status, capture.dataset, capture.publication, capture.calendar
         manifest = dataset.manifest if dataset else None
-        success_at = publication.collected_at if publication else status.last_success_at if status else None
+        fresh = capture.freshness_status
+        success_at = publication.collected_at if publication else fresh.last_success_at if fresh else None
         collected = utc_time(success_at) if success_at else None
         poll_age = (capture.now - collected).total_seconds() if collected and collected <= capture.now else None
         threshold = max(120, 2 * status.poll_interval_seconds) if status else 120 if publication else None
@@ -636,7 +645,7 @@ class LiveRegistry:
                     generated_at=manifest["generated_at"] if manifest else None,
                     last_attempt_at=status.last_attempt_at if status else None,
                     last_success_at=success_at,
-                    last_change_at=status.last_change_at if status else None,
+                    last_change_at=fresh.last_change_at if fresh else None,
                     status_last_success_at=status.last_success_at if status else None,
                     status_last_change_at=status.last_change_at if status else None,
                     collected_at=publication.collected_at if publication else None,
@@ -661,10 +670,10 @@ class LiveRegistry:
                     capabilities=status.capabilities.model_dump() if status else None,
                     request_budget=status.request_budget.model_dump() if status else None,
                     source_scope=publication.source_scope.model_dump(mode="json") if publication else
-                                 status.source_scope.model_dump() if status and status.source_scope else None,
+                                 fresh.source_scope.model_dump() if fresh and fresh.source_scope else None,
                     attempt_scope=status.source_scope.model_dump() if status and status.source_scope else None,
                     freshness_scope="selected_completed_collection" if publication else
-                                    "declared_poll_scope" if status and status.source_scope else "unknown_poll_scope",
+                                    "declared_poll_scope" if fresh and fresh.source_scope else "unknown_poll_scope",
                     coverage_scope="Retained canonical records; a fresh poll does not imply every stored row changed.",
                     update_mode="polled_rest", in_game_round_feed=False, predictions_available=False,
                     **extra)

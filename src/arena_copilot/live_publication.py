@@ -269,7 +269,8 @@ def _provider(capture, now, limit):
     in_window = [row for row in rows if begin <= utc_time(row.start_time).date() <= through or row.status == "running"]
     in_window.sort(key=lambda row: _sort_match(row, now))
     cards = [_card(row, now) for row in in_window[:limit]]
-    age = (now - utc_time(status.last_success_at)).total_seconds() if status and status.last_success_at else None
+    fresh = capture.freshness_status
+    age = (now - utc_time(fresh.last_success_at)).total_seconds() if fresh and fresh.last_success_at else None
     threshold = max(120, 2 * status.poll_interval_seconds) if status else None
     stale = age is None or age > threshold or capture.state in ("invalid_publication", "not_connected") or capture.serving_last_good
     state = "stale" if stale and capture.state == "ready" else capture.state
@@ -278,11 +279,11 @@ def _provider(capture, now, limit):
         error = "invalid_publication"
     health = dict(state=state, producer_state=status.status if status else None, stale=stale,
         serving_last_good=capture.serving_last_good, last_attempt_at=status.last_attempt_at if status else None,
-        last_success_at=status.last_success_at if status else None, last_change_at=status.last_change_at if status else None,
+        last_success_at=fresh.last_success_at if fresh else None, last_change_at=fresh.last_change_at if fresh else None,
         poll_interval_seconds=status.poll_interval_seconds if status else None, stale_after_seconds=threshold,
-        source_scope=status.source_scope.model_dump() if status and status.source_scope else None,
+        source_scope=fresh.source_scope.model_dump() if fresh and fresh.source_scope else None,
         attempt_scope=status.source_scope.model_dump() if status and status.source_scope else None,
-        freshness_scope="declared_poll_scope" if status and status.source_scope else "unknown_poll_scope",
+        freshness_scope="declared_poll_scope" if fresh and fresh.source_scope else "unknown_poll_scope",
         error_code=error, scores_delayed=True if provider == "football-data" else None)
     coverage = dict(retained_total=len(rows), window_total=len(in_window), displayed=len(cards),
         clipped=len(in_window) - len(cards), outside_window=len(rows) - len(in_window),

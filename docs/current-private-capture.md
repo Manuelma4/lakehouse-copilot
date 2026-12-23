@@ -81,6 +81,10 @@ attempt and request budget until it can read a valid status again.
 A missing or unreadable selector after paired selection also suppresses
 attempt telemetry. Cached data stays available as the last good pair.
 Legacy readers likewise discard telemetry when the status read fails.
+If a valid legacy status names no snapshot, cached rows remain stale. Their
+poll age, success time and source scope are unknown. The API still reports
+the new poll through `status_last_success_at` and `attempt_scope`. Both
+display formats keep the attempt scope separate from the retained data.
 
 Health includes publication fingerprint, poll identity and collection/selection
 clocks, calendar version/fingerprint/facts version, calendar observation cutoff,

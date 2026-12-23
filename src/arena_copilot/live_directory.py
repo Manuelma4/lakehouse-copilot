@@ -322,7 +322,8 @@ def _canonical_card(row, now, legacy, nodes):
 
 def _health(capture, now):
     status, publication = capture.status, capture.publication
-    success = publication.collected_at if publication else status.last_success_at if status else None
+    fresh = capture.freshness_status
+    success = publication.collected_at if publication else fresh.last_success_at if fresh else None
     cadence = status.poll_interval_seconds if status else None
     threshold = max(120, 2 * cadence) if cadence else 120 if publication else None
     age = (now-utc_time(success)).total_seconds() if success else None
@@ -333,10 +334,10 @@ def _health(capture, now):
     if error is not None and error not in ERROR_CODES:
         error = "invalid_publication"
     scope = publication.source_scope.model_dump(mode="json") if publication else (
-        status.source_scope.model_dump() if status and status.source_scope else None)
+        fresh.source_scope.model_dump() if fresh and fresh.source_scope else None)
     return dict(state=state, producer_state=status.status if status else None, stale=stale,
                 serving_last_good=capture.serving_last_good, last_attempt_at=status.last_attempt_at if status else None,
-                last_success_at=success, last_change_at=None if publication else status.last_change_at if status else None,
+                last_success_at=success, last_change_at=None if publication else fresh.last_change_at if fresh else None,
                 poll_interval_seconds=cadence, stale_after_seconds=threshold, source_scope=scope,
                 attempt_scope=status.source_scope.model_dump() if status and status.source_scope else None,
                 freshness_scope="declared_poll_scope" if scope else "unknown_poll_scope", error_code=error,

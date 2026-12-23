@@ -577,3 +577,36 @@ def test_status_error_cannot_replace_the_cached_snapshot_failure(tmp_path, monke
     recovered = registry.capture("football-data")
     assert recovered.state == "ready" and recovered.dataset is not good
     registry.close()
+
+
+def test_empty_legacy_poll_cannot_refresh_an_unselected_cached_snapshot(tmp_path):
+    snapshot = publish(tmp_path)
+    status(tmp_path, snapshot=snapshot)
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    before = registry.matches("football-data")
+
+    scope = dict(kind="competition_list", competition_codes=["PL"], phases=[], pages=1)
+    counts = dict(attempted=1, succeeded=1, failed=0, awaiting_credentials=0, quota_limited=0, interrupted=0)
+    status(tmp_path, status="empty", source_scope=scope, last_attempt_at=timestamp(NOW),
+           last_success_at=timestamp(NOW), poll_counts=counts, last_error_code=None)
+    cached = registry.matches("football-data")
+    assert cached["status"] == "degraded" and cached["stale"] and cached["serving_last_good"]
+    assert cached["rows"] == before["rows"]
+    assert cached["last_success_at"] is None and cached["poll_age_seconds"] is None
+    assert cached["source_scope"] is None and cached["freshness_scope"] == "unknown_poll_scope"
+    assert cached["attempt_scope"] == scope and cached["status_last_success_at"] == timestamp(NOW)
+
+    from arena_copilot.live_publication import export_live_display
+
+    for version in ("arena-live-display-1.0", "arena-live-display-2.0"):
+        output = tmp_path / version
+        export_live_display(registry, output, now=NOW, schema_version=version)
+        health = json.loads((output / "football-data.json").read_text())["health"]
+        assert health["stale"] and health["last_success_at"] is None
+        assert health["source_scope"] is None and health["attempt_scope"] == scope
+
+    cold = LiveRegistry(tmp_path, clock=lambda: NOW).provider_health("football-data")
+    assert cold["status"] == "empty" and cold["poll_age_seconds"] == 0
+    status(tmp_path, snapshot=snapshot, source_scope=scope)
+    restored = registry.provider_health("football-data")
+    assert restored["poll_age_seconds"] == 10 and restored["source_scope"] == scope
