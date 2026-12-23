@@ -53,6 +53,10 @@ include a calendar, including empty or entirely unresolved collections. Calendar
 availability can therefore be true while canonical snapshot availability is
 false; canonical match queries retain their strict existing behavior.
 
+If the reader clock moves before a cached collection, the last verified pair
+remains stale and `poll_age_seconds` is null. At the collection time the age
+is zero. A selector dated later than the reader clock still fails validation.
+
 Successful freshness and coverage use `publication.collected_at` and
 `publication.source_scope`. `LIVE_STATUS` supplies separate attempt, error, quota,
 and operational status telemetry. Its successful ledger completion can follow

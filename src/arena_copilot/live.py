@@ -608,7 +608,8 @@ class LiveRegistry:
         status, dataset, publication, calendar = capture.status, capture.dataset, capture.publication, capture.calendar
         manifest = dataset.manifest if dataset else None
         success_at = publication.collected_at if publication else status.last_success_at if status else None
-        poll_age = ((capture.now - utc_time(success_at)).total_seconds() if success_at else None)
+        collected = utc_time(success_at) if success_at else None
+        poll_age = (capture.now - collected).total_seconds() if collected and collected <= capture.now else None
         threshold = max(120, 2 * status.poll_interval_seconds) if status else 120 if publication else None
         stale = (poll_age is None or threshold is None or poll_age > threshold
                  or capture.state in ("invalid_publication", "not_connected")

@@ -533,3 +533,22 @@ def test_selector_failure_keeps_the_pair_without_replaying_status(tmp_path, unre
     pointer.write_bytes(original)
     paired_status(tmp_path, poll_id=1)
     assert registry.provider_health("pandascore")["status_alignment"] == "same_collection"
+
+
+def test_cached_collection_age_is_unknown_before_collection_time(tmp_path):
+    selector = select(tmp_path, calendar(tmp_path, [business()]))
+    now = NOW
+    registry = LiveRegistry(tmp_path, clock=lambda: now)
+    assert registry.provider_health("pandascore")["poll_age_seconds"] == 50
+
+    for seconds, age in [(41, 9), (50, 0), (51, None)]:
+        now = NOW - timedelta(seconds=seconds)
+        health = registry.provider_health("pandascore")
+        assert health["status"] == "invalid_publication" and health["serving_last_good"]
+        assert health["stale"] and health["publication_fingerprint"] == selector["fingerprint"]
+        assert health["poll_age_seconds"] == age
+
+    now = NOW
+    recovered = registry.provider_health("pandascore")
+    assert recovered["status"] == "ready" and recovered["poll_age_seconds"] == 50
+    registry.close()
