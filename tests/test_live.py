@@ -610,3 +610,15 @@ def test_empty_legacy_poll_cannot_refresh_an_unselected_cached_snapshot(tmp_path
     status(tmp_path, snapshot=snapshot, source_scope=scope)
     restored = registry.provider_health("football-data")
     assert restored["poll_age_seconds"] == 10 and restored["source_scope"] == scope
+
+
+@pytest.mark.parametrize("field", ["event_id", "match_id", "competition", "team_a_id", "team_a", "team_b_id", "team_b"])
+def test_blank_match_identity_or_label_cannot_replace_verified_rows(tmp_path, field):
+    status(tmp_path, snapshot=publish(tmp_path))
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    before = registry.matches("football-data")
+    assert before["total"] == 1
+    status(tmp_path, snapshot=publish(tmp_path, rows=[match(**{field: "  "})]))
+    rejected = registry.matches("football-data")
+    assert rejected["status"] == "invalid_publication" and rejected["serving_last_good"]
+    assert rejected["rows"] == before["rows"]

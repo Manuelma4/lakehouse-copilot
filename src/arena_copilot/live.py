@@ -203,6 +203,8 @@ class LiveMatch(FrozenModel):
     @field_validator("event_id", "match_id", "competition", "team_a_id", "team_a", "team_b_id", "team_b")
     @classmethod
     def text(cls, value):
+        if not value.strip():
+            raise ValueError("Match identifiers and labels must contain non-whitespace characters")
         if any(ord(character) < 32 or ord(character) == 127 for character in value):
             raise ValueError("Control characters are not accepted")
         return value
