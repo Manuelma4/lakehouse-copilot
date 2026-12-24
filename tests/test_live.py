@@ -622,3 +622,18 @@ def test_blank_match_identity_or_label_cannot_replace_verified_rows(tmp_path, fi
     rejected = registry.matches("football-data")
     assert rejected["status"] == "invalid_publication" and rejected["serving_last_good"]
     assert rejected["rows"] == before["rows"]
+
+
+def test_distinct_matches_cannot_share_a_source_event(tmp_path):
+    first = match()
+    second = match(ident="two")
+    status(tmp_path, snapshot=publish(tmp_path, rows=[first, second]))
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    before = registry.matches("football-data")
+    assert before["total"] == 2
+
+    collision = {**second, "event_id": first["event_id"]}
+    status(tmp_path, snapshot=publish(tmp_path, rows=[first, collision]))
+    rejected = registry.matches("football-data")
+    assert rejected["status"] == "invalid_publication" and rejected["serving_last_good"]
+    assert rejected["rows"] == before["rows"]

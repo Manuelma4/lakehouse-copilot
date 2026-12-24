@@ -434,15 +434,16 @@ class LiveRegistry:
                 raise PublicationError("size_limit")
             checked = validate_snapshot(stage)
             table = pq.read_table(table_path)
-            models, ids = [], set()
+            models, match_ids, event_ids = [], set(), set()
             for batch in table.to_batches(max_chunksize=4096):
                 for raw in batch.to_pylist():
                     row = LiveMatch.model_validate(raw)
                     if row.provider != provider or utc_time(row.observed_at) > cutoff:
                         raise PublicationError("snapshot_provider_or_cutoff_mismatch")
-                    if row.match_id in ids:
+                    if row.match_id in match_ids or row.event_id in event_ids:
                         raise PublicationError("duplicate_match_identity")
-                    ids.add(row.match_id)
+                    match_ids.add(row.match_id)
+                    event_ids.add(row.event_id)
                     models.append(row)
             # Explicit schema persists even for an empty canonical table.
             normalized = pa.Table.from_pylist([row.model_dump() for row in models], schema=table.schema)
