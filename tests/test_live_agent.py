@@ -160,6 +160,7 @@ def test_missing_pending_stale_and_invalid_publications_are_explicit(tmp_path):
     assert pending["status"] == "awaiting_credentials" and pending["snapshot_fingerprint"] is None
     publication = publish(registry.root, "pandascore")
     status(registry.root, "pandascore", publication, last_success_at=timestamp(NOW-timedelta(minutes=5)),
+           last_attempt_at=timestamp(NOW-timedelta(minutes=5, seconds=10)),
            last_change_at=timestamp(NOW-timedelta(minutes=6)))
     stale = agent.ask("pandascore", "Inspect", "evidence", match_id=match("pandascore")["match_id"])
     assert stale["status"] == "stale" and stale["stale"] and not stale["abstained"]
