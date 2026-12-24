@@ -16,7 +16,7 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .retrieval import EmbeddingResponseError, Retriever
+from .retrieval import EmbeddingResponseError, Retriever, unique_model_fields
 from .observability import Observability, traced
 from .snapshot import snapshot_fingerprint, validate_snapshot
 from .tools import Tools, ollama_tool_definitions
@@ -206,7 +206,7 @@ class Copilot:
         try:
             response = httpx.post(self.base_url.rstrip("/") + "/api/chat", json=request, timeout=min(180, remaining()))
             response.raise_for_status()
-            result = response.json()
+            result = response.json(object_pairs_hook=unique_model_fields)
         except httpx.TimeoutException as error:
             raise RequestDeadline("The local model exceeded the request time budget") from error
         except (httpx.HTTPError, ValueError) as error:
@@ -344,7 +344,7 @@ class Copilot:
             final = self._chat(messages, output_schema=schema)
             tokens += final.get("eval_count", 0)
             try:
-                parsed = json.loads(final["message"]["content"])
+                parsed = json.loads(final["message"]["content"], object_pairs_hook=unique_model_fields)
                 cited = parsed["citation_ids"]
                 if (type(parsed["abstained"]) is not bool or not isinstance(parsed["answer"], str)
                     or not isinstance(cited, list) or any(x not in valid_ids for x in cited)):
@@ -406,7 +406,7 @@ class Copilot:
         try:
             response = httpx.get(self.base_url.rstrip("/") + "/api/tags", timeout=2)
             response.raise_for_status()
-            payload = response.json()
+            payload = response.json(object_pairs_hook=unique_model_fields)
         except (httpx.HTTPError, ValueError):
             return None
         models = payload.get("models") if isinstance(payload, dict) else None

@@ -82,3 +82,13 @@ def test_expired_hybrid_retrieval_returns_timeout_before_requesting_embeddings(t
         assert dispatched == []
         assert client.post("/chat", json={**request, "retrieval": "lexical"}).status_code == 200
         assert dispatched == [None]
+
+
+def test_duplicate_embedding_arrays_are_ambiguous(monkeypatch):
+    import json
+
+    body = '{"embeddings":[],"embeddings":' + json.dumps([[1] * 768]) + '}'
+    response = httpx.Response(200, content=body, request=httpx.Request("POST", "http://unused/api/embed"))
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response)
+    with pytest.raises(EmbeddingResponseError):
+        embed(["fixture"], "http://unused", "nomic")

@@ -244,3 +244,29 @@ def test_hybrid_search_reports_transport_failures_by_kind(tmp_path, monkeypatch,
         if status == 504:
             assert "timed out" in hybrid.json()["detail"]
         assert client.post("/chat", json=dict(question, retrieval="lexical")).status_code == 200
+
+
+def test_duplicate_model_fields_cannot_override_tool_calls_or_abstention(tmp_path, monkeypatch):
+    from arena_copilot.agent import ModelUnavailable
+
+    agent = Copilot(default_fixture(), tmp_path)
+    try:
+        body = '{"message":{"tool_calls":[{"function":{"name":"first","name":"second"}}]}}'
+        reply = httpx.Response(200, content=body, request=httpx.Request("POST", "http://unused/api/chat"))
+        monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: reply)
+        with pytest.raises(ModelUnavailable):
+            agent._chat([])
+
+        tags = '{"models":[{"name":"local:latest","digest":"first","digest":"second"}]}'
+        agent.model = "local:latest"
+        monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(
+            200, content=tags, request=httpx.Request("GET", url)))
+        assert agent.model_digest() is None
+
+        content = ('{"answer":"Fixture","citation_ids":["gold/match_history.parquet"],'
+                   '"abstained":true,"abstained":false}')
+        monkeypatch.setattr(agent, "_chat", lambda *args, **kw: {"message": {"content": content}})
+        result = agent.ask("Describe pre-match form for synthetic:football:000590", mode="ollama")
+        assert result["abstained"] and not result["citations"]
+    finally:
+        agent.close()

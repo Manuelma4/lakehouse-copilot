@@ -23,7 +23,7 @@ def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120)
                          json=dict(model=model, input=[prefix + t for t in texts], truncate=False, keep_alive=0))
     response.raise_for_status()
     try:
-        rows = response.json()["embeddings"]
+        rows = response.json(object_pairs_hook=unique_model_fields)["embeddings"]
         # NumPy would silently turn JSON booleans and numeric strings into coordinates.
         if (not isinstance(rows, list) or len(rows) != len(texts)
                 or any(not isinstance(row, list) or len(row) != 768
@@ -42,11 +42,11 @@ def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120)
     return (directions / lengths).astype(np.float32)
 
 
-def _unique_index_fields(pairs):
+def unique_model_fields(pairs):
     fields = {}
     for key, value in pairs:
         if key in fields:
-            raise ValueError(f"Duplicate embedding index field: {key}")
+            raise ValueError("Duplicate field in model data")
         fields[key] = value
     return fields
 
@@ -88,10 +88,10 @@ class Retriever:
         try:
             if bundle.exists():
                 with np.load(bundle, allow_pickle=False) as archive:
-                    meta = json.loads(archive["metadata"].item(), object_pairs_hook=_unique_index_fields)
+                    meta = json.loads(archive["metadata"].item(), object_pairs_hook=unique_model_fields)
                     vectors = archive["vectors"]
             else:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_index_fields)
+                meta = json.loads(meta_path.read_text(encoding="utf-8"), object_pairs_hook=unique_model_fields)
                 with (self.state / "vectors.npy").open("rb") as matrix:
                     vectors = np.load(matrix, allow_pickle=False)
         except (OSError, EOFError, ValueError, TypeError, KeyError, BadZipFile, RecursionError) as error:
