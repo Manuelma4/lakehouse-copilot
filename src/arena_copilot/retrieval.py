@@ -23,7 +23,13 @@ def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120)
                          json=dict(model=model, input=[prefix + t for t in texts], truncate=False, keep_alive=0))
     response.raise_for_status()
     try:
-        vectors = np.asarray(response.json()["embeddings"], dtype=np.float32)
+        rows = response.json()["embeddings"]
+        # NumPy would silently turn JSON booleans and numeric strings into coordinates.
+        if (not isinstance(rows, list) or len(rows) != len(texts)
+                or any(not isinstance(row, list) or len(row) != 768
+                       or any(type(x) not in (int, float) for x in row) for row in rows)):
+            raise ValueError("Invalid embedding coordinates")
+        vectors = np.asarray(rows, dtype=np.float32)
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise EmbeddingResponseError("Expected finite 768-dimensional Nomic vectors") from error
     if vectors.shape != (len(texts), 768) or not np.all(np.isfinite(vectors)):

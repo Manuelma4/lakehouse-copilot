@@ -2,7 +2,7 @@ import httpx
 import numpy as np
 import pytest
 
-from arena_copilot.retrieval import embed
+from arena_copilot.retrieval import EmbeddingResponseError, embed
 
 
 def test_finite_embeddings_keep_their_direction_at_different_scales(monkeypatch):
@@ -15,6 +15,15 @@ def test_finite_embeddings_keep_their_direction_at_different_scales(monkeypatch)
     assert vectors.dtype == np.float32
     np.testing.assert_allclose(vectors[:, :2], [[0.6, -0.8]] * 3, atol=1e-7)
     np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), [1, 1, 1], atol=1e-7)
+
+
+@pytest.mark.parametrize("coordinate", [True, False, "0.5", "1"])
+def test_embedding_batch_rejects_non_numeric_json_coordinates(monkeypatch, coordinate):
+    rows = [[1, *([0] * 767)], [1, *([0] * 766), coordinate]]
+    response = httpx.Response(200, json={"embeddings": rows}, request=httpx.Request("POST", "http://unused/api/embed"))
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response)
+    with pytest.raises(EmbeddingResponseError, match="768-dimensional"):
+        embed(["first", "second"], "http://unused", "nomic")
 
 
 def test_zero_embedding_has_no_direction(monkeypatch):
