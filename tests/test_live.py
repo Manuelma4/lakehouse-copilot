@@ -637,3 +637,12 @@ def test_distinct_matches_cannot_share_a_source_event(tmp_path):
     rejected = registry.matches("football-data")
     assert rejected["status"] == "invalid_publication" and rejected["serving_last_good"]
     assert rejected["rows"] == before["rows"]
+
+
+@pytest.mark.parametrize("field", ["date_from", "date_to"])
+@pytest.mark.parametrize("value", [False, 0, NOW, NOW.replace(tzinfo=None)])
+def test_invalid_date_filters_fail_before_reading_the_publication(tmp_path, monkeypatch, field, value):
+    registry = LiveRegistry(tmp_path, clock=lambda: NOW)
+    monkeypatch.setattr(registry, "capture", lambda _: pytest.fail("invalid filter reached capture"))
+    with pytest.raises(ValueError, match="date"):
+        registry.matches("football-data", **{field: value})

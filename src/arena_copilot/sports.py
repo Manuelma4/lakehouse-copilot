@@ -23,6 +23,8 @@ def competition_id(sport, name):
 def checked_dates(date_from=None, date_to=None):
     begin = date.fromisoformat(date_from) if isinstance(date_from, str) else date_from
     end = date.fromisoformat(date_to) if isinstance(date_to, str) else date_to
+    if any(value is not None and type(value) is not date for value in (begin, end)):
+        raise ValueError("Expected calendar dates for match filters")
     if begin and end and not timedelta(0) <= end - begin <= timedelta(days=366):
         raise ValueError("Date filters must be ordered and cover at most 366 days")
     return begin, end

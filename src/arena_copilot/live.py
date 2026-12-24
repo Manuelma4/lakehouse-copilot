@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from .current_publication import CalendarDataset, CurrentPublication, PublicationScope, freeze, load_calendar, parse_publication, utc
 from .snapshot import Manifest, snapshot_fingerprint, utc_time, validate_snapshot
+from .sports import checked_dates
 
 Provider = Literal["football-data", "pandascore"]
 ErrorCode = Literal[
@@ -704,10 +705,7 @@ class LiveRegistry:
         for value, bound in ((competition, 120), (team_id, 180), (search, 100)):
             if value is not None and (not isinstance(value, str) or len(value) > bound):
                 raise ValueError("Invalid bounded filter")
-        begin = date.fromisoformat(date_from) if isinstance(date_from, str) else date_from
-        end = date.fromisoformat(date_to) if isinstance(date_to, str) else date_to
-        if begin and end and not timedelta(0) <= end - begin <= timedelta(days=366):
-            raise ValueError("Date range must be ordered and span at most366 days")
+        begin, end = checked_dates(date_from, date_to)
         try:
             exclusive_end = datetime.combine(end + timedelta(days=1), time.min, timezone.utc) if end else None
         except (OverflowError, TypeError) as error:
