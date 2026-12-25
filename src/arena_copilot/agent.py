@@ -338,15 +338,16 @@ class Copilot:
             messages.append(dict(role="user", content="Return a concise answer supported by the evidence already "
                 "retrieved. Cite only IDs from this list: " + json.dumps(valid_ids) +
                 ". If it does not answer the question, set abstained=true. Do not invent numbers."))
-            schema = dict(type="object", properties={"answer": {"type": "string"},
+            schema = dict(type="object", properties={"answer": {"type": "string", "minLength": 1, "maxLength": 4000},
                 "citation_ids": {"type": "array", "items": {"type": "string"}}, "abstained": {"type": "boolean"}},
                 required=["answer", "citation_ids", "abstained"], additionalProperties=False)
             final = self._chat(messages, output_schema=schema)
             tokens += final.get("eval_count", 0)
             try:
                 parsed = json.loads(final["message"]["content"], object_pairs_hook=unique_model_fields)
-                cited = parsed["citation_ids"]
-                if (type(parsed["abstained"]) is not bool or not isinstance(parsed["answer"], str)
+                answer, cited = parsed["answer"], parsed["citation_ids"]
+                if (set(parsed) != set(schema["required"]) or type(parsed["abstained"]) is not bool
+                    or not isinstance(answer, str) or not answer.strip() or len(answer) > 4000
                     or not isinstance(cited, list) or any(x not in valid_ids for x in cited)):
                     raise ValueError("Unsupported citation")
                 if not parsed["abstained"] and not cited:
@@ -354,10 +355,9 @@ class Copilot:
                 forecast_evidence = any(item["tool"] == "get_prediction" and item.get("rows") for item in evidence)
                 if forecast_evidence and not parsed["abstained"] and "predictions.json" not in cited:
                     raise ValueError("Forecast must cite its actual stored prediction")
-                answer = str(parsed["answer"])[:4000]
                 if not parsed["abstained"]:
                     validate_forecast_percentages(answer, evidence)
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, RecursionError):
                 return dict(answer="I could not produce an answer with validated source references. Please narrow "
                                    "the question or inspect the structured evidence.", citation_ids=[],
                             abstained=True, evidence=evidence, calls=calls, tokens=tokens)

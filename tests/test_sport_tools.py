@@ -270,3 +270,21 @@ def test_duplicate_model_fields_cannot_override_tool_calls_or_abstention(tmp_pat
         assert result["abstained"] and not result["citations"]
     finally:
         agent.close()
+
+
+def test_snapshot_answers_must_match_the_complete_output_schema(tmp_path, monkeypatch):
+    agent = Copilot(default_fixture(), tmp_path)
+    question = "Describe pre-match form for synthetic:football:000590"
+    monkeypatch.setattr(agent, "model_digest", lambda: None)
+    try:
+        for changes in ({"answer": "  "}, {"answer": "x" * 4001}, {"unverified": True}, {"answer": "x" * 4000}):
+            payload = {"answer": "Fixture", "citation_ids": ["gold/match_history.parquet"],
+                       "abstained": False, **changes}
+            monkeypatch.setattr(agent, "_chat", lambda *args, **kw: {"message": {"content": json.dumps(payload)}})
+            result = agent.ask(question, mode="ollama")
+            if len(payload["answer"]) == 4000:
+                assert not result["abstained"] and result["answer"] == payload["answer"]
+            else:
+                assert result["abstained"] and not result["citations"]
+    finally:
+        agent.close()
