@@ -215,6 +215,7 @@ def test_bounded_read_only_tools_and_observed_form_are_independently_derived(tmp
 
 @pytest.mark.parametrize("reply", [
     {"message": {"content": "not JSON"}},
+    pytest.param({"message": {"content": "[" * 5000 + "0" + "]" * 5000}}, id="nested-json"),
     {"message": {"content": '{"answer":"a","citation_ids":[],"abstained":"false"}'}},
     {"message": {"content": '{"answer":"a","citation_ids":[],"abstained":false}'}},
     {"message": {"content": '{"answer":"a","citation_ids":["predictions.json"],"abstained":false}'}},

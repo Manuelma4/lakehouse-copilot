@@ -254,8 +254,11 @@ def _json(raw):
                 raise PublicationError("invalid_json")
             result[key] = value
         return result
-    return json.loads(raw, object_pairs_hook=unique,
-                      parse_constant=lambda _: (_ for _ in ()).throw(PublicationError("invalid_json")))
+    try:
+        return json.loads(raw, object_pairs_hook=unique,
+                          parse_constant=lambda _: (_ for _ in ()).throw(PublicationError("invalid_json")))
+    except RecursionError:
+        raise PublicationError("invalid_json") from None
 
 
 def _safe(path: Path):
