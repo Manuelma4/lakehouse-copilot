@@ -226,6 +226,7 @@ class ResearchCopilot:
                         or not parsed["abstained"] and not parsed["citation_ids"]
                         or re.search(r"\d+(?:\.\d+)?\s*%", parsed["answer"])):
                     raise ValueError("Unsupported research answer or citation")
+                parsed["answer"].encode("utf-8")
             except (ValueError, KeyError, TypeError, RecursionError):
                 return dict(answer="I could not produce a response with validated research references. "
                                    "Inspect the structured source evidence or narrow the question.",

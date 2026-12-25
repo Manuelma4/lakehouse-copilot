@@ -350,6 +350,8 @@ class Copilot:
                     or not isinstance(answer, str) or not answer.strip() or len(answer) > 4000
                     or not isinstance(cited, list) or any(x not in valid_ids for x in cited)):
                     raise ValueError("Unsupported citation")
+                # JSON escapes can decode to lone surrogates that cannot be sent as UTF-8.
+                answer.encode("utf-8")
                 if not parsed["abstained"] and not cited:
                     raise ValueError("Answer lacks a citation")
                 forecast_evidence = any(item["tool"] == "get_prediction" and item.get("rows") for item in evidence)

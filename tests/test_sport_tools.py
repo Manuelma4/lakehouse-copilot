@@ -277,12 +277,13 @@ def test_snapshot_answers_must_match_the_complete_output_schema(tmp_path, monkey
     question = "Describe pre-match form for synthetic:football:000590"
     monkeypatch.setattr(agent, "model_digest", lambda: None)
     try:
-        for changes in ({"answer": "  "}, {"answer": "x" * 4001}, {"unverified": True}, {"answer": "x" * 4000}):
+        for changes in ({"answer": "  "}, {"answer": "x" * 4001}, {"unverified": True},
+                        {"answer": "\ud800"}, {"answer": "\U0001f600"}, {"answer": "x" * 4000}):
             payload = {"answer": "Fixture", "citation_ids": ["gold/match_history.parquet"],
                        "abstained": False, **changes}
             monkeypatch.setattr(agent, "_chat", lambda *args, **kw: {"message": {"content": json.dumps(payload)}})
             result = agent.ask(question, mode="ollama")
-            if len(payload["answer"]) == 4000:
+            if len(payload["answer"]) == 4000 or payload["answer"] == "\U0001f600":
                 assert not result["abstained"] and result["answer"] == payload["answer"]
             else:
                 assert result["abstained"] and not result["citations"]
