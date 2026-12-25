@@ -142,9 +142,12 @@ def test_research_trace_skips_digest_after_budget(tmp_path, monkeypatch, researc
         agent.close()
 
 
-def test_duplicate_fields_in_research_answer_require_abstention(research, tmp_path):
-    content = ('{"answer":"An earlier candidate answer.","answer":"A second answer.",'
-               '"citation_ids":["gold/match_history.parquet"],"abstained":false}')
+@pytest.mark.parametrize("content", [
+    ('{"answer":"An earlier candidate answer.","answer":"A second answer.",'
+     '"citation_ids":["gold/match_history.parquet"],"abstained":false}'),
+    "[" * 5000 + "0" + "]" * 5000,
+], ids=["duplicate-fields", "excessive-nesting"])
+def test_malformed_research_answer_requires_abstention(research, tmp_path, content):
     model = ModelDouble([dict(message=dict(content=content), eval_count=12)])
     agent = ResearchCopilot(research, model, tmp_path)
     try:

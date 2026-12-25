@@ -288,3 +288,25 @@ def test_snapshot_answers_must_match_the_complete_output_schema(tmp_path, monkey
                 assert result["abstained"] and not result["citations"]
     finally:
         agent.close()
+
+
+def test_excessive_model_nesting_preserves_each_endpoint_error_contract(tmp_path, monkeypatch):
+    from arena_copilot.agent import ModelUnavailable
+    from arena_copilot.retrieval import EmbeddingResponseError, embed
+
+    body = "[" * 5000 + "0" + "]" * 5000
+
+    def reply(url, **kwargs):
+        return httpx.Response(200, content=body, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    monkeypatch.setattr(httpx, "get", reply)
+    agent = Copilot(default_fixture(), tmp_path)
+    try:
+        assert agent.model_digest() is None
+        with pytest.raises(ModelUnavailable):
+            agent._chat([])
+        with pytest.raises(EmbeddingResponseError):
+            embed(["fixture"], "http://unused", "nomic")
+    finally:
+        agent.close()

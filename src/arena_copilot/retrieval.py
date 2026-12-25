@@ -30,7 +30,7 @@ def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120)
                        or any(type(x) not in (int, float) for x in row) for row in rows)):
             raise ValueError("Invalid embedding coordinates")
         vectors = np.asarray(rows, dtype=np.float32)
-    except (KeyError, TypeError, ValueError, OverflowError) as error:
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as error:
         raise EmbeddingResponseError("Expected finite 768-dimensional Nomic vectors") from error
     if vectors.shape != (len(texts), 768) or not np.all(np.isfinite(vectors)):
         raise EmbeddingResponseError("Expected finite 768-dimensional Nomic vectors")

@@ -209,7 +209,7 @@ class Copilot:
             result = response.json(object_pairs_hook=unique_model_fields)
         except httpx.TimeoutException as error:
             raise RequestDeadline("The local model exceeded the request time budget") from error
-        except (httpx.HTTPError, ValueError) as error:
+        except (httpx.HTTPError, ValueError, RecursionError) as error:
             raise ModelUnavailable("Local model unavailable. Start Ollama and run: ollama pull qwen3:4b") from error
         message = result.get("message") if isinstance(result, dict) else None
         if not isinstance(message, dict):
@@ -407,7 +407,7 @@ class Copilot:
             response = httpx.get(self.base_url.rstrip("/") + "/api/tags", timeout=2)
             response.raise_for_status()
             payload = response.json(object_pairs_hook=unique_model_fields)
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, RecursionError):
             return None
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
