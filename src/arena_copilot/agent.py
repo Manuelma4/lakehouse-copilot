@@ -41,7 +41,9 @@ def forecast_rows(evidence):
 
 
 def validate_forecast_percentages(answer, evidence):
-    reported = list(re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?)\s*%", answer))
+    # Track each numeric percent sign even if the number itself uses
+    # unsupported notation such as .5% or 9e1%. Only labelled decimals pass.
+    reported = {match.end() for match in re.finditer(r"\d\s*%", answer)}
     if not reported:
         return
     forecasts = forecast_rows(evidence)
@@ -55,13 +57,12 @@ def validate_forecast_percentages(answer, evidence):
     for label in sorted(display, key=len, reverse=True):
         pattern = rf"(?<!\w){re.escape(label)}\s*:\s*(\d+(?:\.\d+)?)\s*%"
         for match in re.finditer(pattern, answer, flags=re.IGNORECASE):
-            span = (match.start(1), match.end())
-            if span in validated:
+            if match.end() in validated:
                 continue
             if abs(float(match.group(1)) - float(display[label][:-1])) > 0.005:
                 raise ValueError("Forecast outcome has an inconsistent percentage")
-            validated.add(span)
-    if any((match.start(1), match.end()) not in validated for match in reported):
+            validated.add(match.end())
+    if reported - validated:
         raise ValueError("Every forecast percentage must identify its outcome explicitly")
 
 

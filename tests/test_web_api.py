@@ -224,6 +224,16 @@ def test_forecast_display_disambiguates_identical_outcome_labels():
         validate_forecast_percentages("Draw: 60.00%", evidence)
 
 
+@pytest.mark.parametrize("extra", [".5%", "9e1%", "about90 %", "1.2.3%"])
+def test_unverified_percentage_cannot_hide_beside_a_valid_forecast(extra):
+    forecast = {"team_a": "Club", "team_b": "City", "probabilities": {"a": 0.4, "b": 0.6}}
+    evidence = [{"tool": "get_prediction", "rows": [forecast]}]
+    validate_forecast_percentages("Club: 40.00 % and City: 60%", evidence)
+    for answer in (extra, f"Club: 40.00% and City: {extra}"):
+        with pytest.raises(ValueError, match="identify its outcome"):
+            validate_forecast_percentages(answer, evidence)
+
+
 def test_forecast_validation_uses_the_most_specific_team_name():
     forecast = {"team_a": "Sporting Club", "team_b": "Club", "probabilities": {"a": 0.4, "b": 0.6}}
     evidence = [{"tool": "get_prediction", "rows": [forecast]}]
