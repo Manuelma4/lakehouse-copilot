@@ -333,3 +333,24 @@ def test_model_digest_requires_unambiguous_printable_metadata(tmp_path, monkeypa
         assert agent.model_digest() == expected
     finally:
         agent.close()
+
+
+@pytest.mark.parametrize("function", [
+    {"name": "list_matches", "arguments": []},
+    {"name": "list_matches", "arguments": {"sport": "\ud800"}},
+    {"name": "list_matches", "arguments": {"limit": float("nan")}},
+    {"name": "bad\udc00", "arguments": {}},
+])
+def test_unusable_tool_calls_stop_before_dispatch(tmp_path, monkeypatch, function):
+    from arena_copilot.agent import ModelUnavailable
+
+    payload = {"message": {"tool_calls": [{"function": function}]}}
+    reply = httpx.Response(200, content=json.dumps(payload), request=httpx.Request("POST", "http://unused"))
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: reply)
+    agent = Copilot(default_fixture(), tmp_path)
+    monkeypatch.setattr(agent.tools, "call", lambda *_: pytest.fail("invalid tool call reached dispatch"))
+    try:
+        with pytest.raises(ModelUnavailable):
+            agent.ask("List football evidence")
+    finally:
+        agent.close()

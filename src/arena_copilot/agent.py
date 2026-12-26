@@ -220,9 +220,17 @@ class Copilot:
         if (not isinstance(calls, list)
                 or any(not isinstance(call, dict) or not isinstance(function := call.get("function"), dict)
                        or not isinstance(name := function.get("name"), str) or not name.strip()
+                       or not isinstance(function.get("arguments", {}), dict)
                        for call in calls)
                 or type(tokens) is not int or tokens < 0):
             raise ModelUnavailable("Model returned an invalid chat response")
+        if calls:
+            # The next model request includes this entire message. Check the
+            # wire format before dispatching even the first tool in the batch.
+            try:
+                json.dumps(message, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            except (ValueError, RecursionError) as error:
+                raise ModelUnavailable("Model returned an invalid chat response") from error
         return result
 
     @traced("arena.answer")
