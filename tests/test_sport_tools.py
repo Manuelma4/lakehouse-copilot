@@ -354,3 +354,24 @@ def test_unusable_tool_calls_stop_before_dispatch(tmp_path, monkeypatch, functio
             agent.ask("List football evidence")
     finally:
         agent.close()
+
+
+def test_snapshot_final_answer_cannot_request_more_tools(tmp_path, monkeypatch):
+    agent = Copilot(default_fixture(), tmp_path)
+    question = "Describe pre-match form for synthetic:football:000590"
+    monkeypatch.setattr(agent, "model_digest", lambda: None)
+    answer = {"answer": "Fixture", "citation_ids": ["gold/match_history.parquet"], "abstained": False}
+    message = {"content": json.dumps(answer), "tool_calls": []}
+
+    def reply(url, **kwargs):
+        assert "format" in kwargs["json"] and "tools" not in kwargs["json"]
+        return httpx.Response(200, json={"message": message}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    try:
+        assert not agent.ask(question, mode="ollama")["abstained"]
+        message["tool_calls"].append({"function": {"name": "get_prediction", "arguments": {}}})
+        result = agent.ask(question, mode="ollama")
+        assert result["abstained"] and not result["citations"]
+    finally:
+        agent.close()

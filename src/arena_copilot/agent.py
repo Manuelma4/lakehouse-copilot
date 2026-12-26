@@ -353,6 +353,10 @@ class Copilot:
             final = self._chat(messages, output_schema=schema)
             tokens += final.get("eval_count", 0)
             try:
+                # The final turn is answer-only. A pending tool request means
+                # the model has not finished gathering its evidence.
+                if final["message"].get("tool_calls"):
+                    raise ValueError("Unexpected tool request in the final answer")
                 parsed = json.loads(final["message"]["content"], object_pairs_hook=unique_model_fields)
                 answer, cited = parsed["answer"], parsed["citation_ids"]
                 if (set(parsed) != set(schema["required"]) or type(parsed["abstained"]) is not bool
