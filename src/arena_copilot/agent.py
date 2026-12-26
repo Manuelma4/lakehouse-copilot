@@ -415,12 +415,17 @@ class Copilot:
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
             return None
+        # Optional provenance must not depend on the order of conflicting tags.
+        found = None
         for model in models:
             if isinstance(model, dict) and model.get("name") == self.model:
                 digest = model.get("digest")
-                if isinstance(digest, str) and digest:
-                    return digest
-        return None
+                if not isinstance(digest, str) or not digest.strip() or not digest.isprintable():
+                    return None
+                if found is not None and found != digest:
+                    return None
+                found = digest
+        return found
 
     def feedback(self, trace_id: str, rating: int, comment=""):
         if type(rating) is not int or rating not in (-1, 1) or len(comment) > 1000:

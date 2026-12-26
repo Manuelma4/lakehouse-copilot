@@ -311,3 +311,25 @@ def test_excessive_model_nesting_preserves_each_endpoint_error_contract(tmp_path
             embed(["fixture"], "http://unused", "nomic")
     finally:
         agent.close()
+
+
+@pytest.mark.parametrize(("digests", "expected"), [
+    (["first", "second"], None),
+    (["second", "first"], None),
+    (["same", "same"], "same"),
+    (["   "], None),
+    (["broken\ud800"], None),
+])
+def test_model_digest_requires_unambiguous_printable_metadata(tmp_path, monkeypatch, digests, expected):
+    def tags(url, timeout):
+        models = [{"name": "local:latest", "digest": value} for value in digests]
+        models.append({"name": "other", "digest": "unrelated"})
+        return httpx.Response(200, content=json.dumps({"models": models}), request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", tags)
+    agent = Copilot(default_fixture(), tmp_path)
+    agent.model = "local:latest"
+    try:
+        assert agent.model_digest() == expected
+    finally:
+        agent.close()
