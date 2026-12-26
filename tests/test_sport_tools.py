@@ -365,7 +365,8 @@ def test_snapshot_final_answer_cannot_request_more_tools(tmp_path, monkeypatch):
 
     def reply(url, **kwargs):
         assert "format" in kwargs["json"] and "tools" not in kwargs["json"]
-        return httpx.Response(200, json={"message": message}, request=httpx.Request("POST", url))
+        payload = {"done": True, "done_reason": "stop", "message": message}
+        return httpx.Response(200, json=payload, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(httpx, "post", reply)
     try:
@@ -373,5 +374,31 @@ def test_snapshot_final_answer_cannot_request_more_tools(tmp_path, monkeypatch):
         message["tool_calls"].append({"function": {"name": "get_prediction", "arguments": {}}})
         result = agent.ask(question, mode="ollama")
         assert result["abstained"] and not result["citations"]
+    finally:
+        agent.close()
+
+
+@pytest.mark.parametrize("metadata", [
+    {"done": False}, {"done": 1}, {"done": True, "done_reason": "length"}, {"error": "interrupted"},
+])
+def test_incomplete_generation_cannot_supply_a_cited_answer_or_tools(tmp_path, monkeypatch, metadata):
+    from arena_copilot.agent import ModelUnavailable
+
+    agent = Copilot(default_fixture(), tmp_path)
+    monkeypatch.setattr(agent, "model_digest", lambda: None)
+    answer = {"answer": "Fixture", "citation_ids": ["gold/match_history.parquet"], "abstained": False}
+    message = {"content": json.dumps(answer)}
+
+    def reply(url, **kwargs):
+        return httpx.Response(200, json={**metadata, "message": message}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    try:
+        with pytest.raises(ModelUnavailable):
+            agent.ask("Describe pre-match form for synthetic:football:000590", mode="ollama")
+        message["tool_calls"] = [{"function": {"name": "list_matches", "arguments": {}}}]
+        monkeypatch.setattr(agent.tools, "call", lambda *_: pytest.fail("partial call reached dispatch"))
+        with pytest.raises(ModelUnavailable):
+            agent.ask("List football evidence", mode="ollama")
     finally:
         agent.close()

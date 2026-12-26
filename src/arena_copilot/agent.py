@@ -213,7 +213,10 @@ class Copilot:
         except (httpx.HTTPError, ValueError, RecursionError) as error:
             raise ModelUnavailable("Local model unavailable. Start Ollama and run: ollama pull qwen3:4b") from error
         message = result.get("message") if isinstance(result, dict) else None
-        if not isinstance(message, dict):
+        # A non-streaming response can contain parseable JSON even when
+        # generation stopped at the token limit. Check before dispatch.
+        if (not isinstance(message, dict) or result.get("error") is not None
+                or result.get("done", True) is not True or result.get("done_reason", "stop") != "stop"):
             raise ModelUnavailable("Model returned an invalid chat response")
         calls = message.get("tool_calls", [])
         tokens = result.get("eval_count", 0)
