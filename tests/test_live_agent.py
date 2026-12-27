@@ -549,3 +549,18 @@ def test_unrequested_exact_completion_claim_requires_the_observed_bound_caveat(t
     bounded = agent.ask("football-data", "Explain this result", match_id=match()["match_id"])
     assert not bounded["abstained"] and bounded["validation_error_code"] is None
     agent.close()
+
+
+def test_pending_tools_disqualify_a_cited_live_answer(tmp_path):
+    agent, model, _, capture, _ = setup(tmp_path)
+    try:
+        reply = generated("The retained goal score is 2 to 1.", [citation(capture)])
+        reply["message"]["tool_calls"] = [dict(function=dict(name="live_matches", arguments={}))]
+        model.replies = iter([reply])
+        result = agent.ask("football-data", "Explain", match_id=match()["match_id"])
+        assert result["abstained"] and citation(capture) in {item["id"] for item in result["citations"]}
+        assert result["validation_error_code"] == "invalid_answer_schema"
+        assert result["tool_results"] and result["metrics"]["tool_calls"] == 2
+        assert len(model.requests) == 1
+    finally:
+        agent.close()

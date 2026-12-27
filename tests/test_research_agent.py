@@ -170,3 +170,17 @@ def test_whitespace_only_research_answer_keeps_the_selected_evidence(research, t
         assert "validated research references" in result["answer"]
     finally:
         agent.close()
+
+
+def test_pending_tools_disqualify_a_cited_research_answer(research, tmp_path):
+    reply = response("Inspect the source FT and extra-time stages separately.", ["gold/match_history.parquet"])
+    reply["message"]["tool_calls"] = [dict(function=dict(name="list_matches", arguments={}))]
+    model = ModelDouble([reply])
+    agent = ResearchCopilot(research, model, tmp_path)
+    try:
+        result = agent.ask("Explain these score stages", match_id=research.payload["matches"][0]["match_id"])
+        assert result["abstained"] and not result["citations"]
+        assert result["tool_results"] and result["metrics"]["tool_calls"] == 1
+        assert len(model.requests) == 1
+    finally:
+        agent.close()

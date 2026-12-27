@@ -452,7 +452,10 @@ class Investigation:
             result = self.model_api._chat(messages, output_schema=schema)
             tokens += _tokens(result)
             try:
-                parsed = Answer.model_validate(_json(result["message"]["content"]))
+                message = result["message"]
+                if not isinstance(message, dict) or message.get("tool_calls"):
+                    raise ValueError("Unexpected tool request in the final answer")
+                parsed = Answer.model_validate(_json(message["content"]))
             except (ValueError, KeyError, TypeError):
                 return self._invalid(evidence, calls, tokens, "invalid_answer_schema")
             try:

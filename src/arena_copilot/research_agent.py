@@ -217,7 +217,10 @@ class ResearchCopilot:
             result = self.model_api._chat(messages, output_schema=schema)
             tokens += result.get("eval_count", 0)
             try:
-                parsed = json.loads(result["message"]["content"], object_pairs_hook=_object)
+                message = result["message"]
+                if not isinstance(message, dict) or message.get("tool_calls"):
+                    raise ValueError("Unexpected tool request in the final answer")
+                parsed = json.loads(message["content"], object_pairs_hook=_object)
                 if (set(parsed) != {"answer", "citation_ids", "abstained"} or type(parsed["abstained"]) is not bool
                         or not isinstance(parsed["answer"], str) or not 1 <= len(parsed["answer"]) <= 4000
                         or not parsed["answer"].strip()
