@@ -1456,3 +1456,16 @@ def test_snapshot_rejects_repeated_prediction_fields_even_with_an_updated_checks
 
     with pytest.raises(SnapshotError, match="Duplicate predictions JSON key"):
         validate_snapshot(root)
+
+
+def test_snapshot_routes_reject_live_context_instead_of_ignoring_it(tmp_path):
+    agent = Copilot(default_fixture(), tmp_path)
+    with TestClient(create_app(agent)) as client:
+        question = {"question": "List matches", "mode": "evidence"}
+        live = {"provider": "pandascore", "snapshot_fingerprint": "a" * 64}
+        result = client.post("/chat", json=question)
+        assert result.status_code == 200
+        rating = {"trace_id": result.json()["trace_id"], "rating": 1}
+        assert client.post("/chat", json={**question, **live}).status_code == 422
+        assert client.post("/feedback", json={**rating, **live}).status_code == 422
+        assert client.post("/feedback", json=rating).status_code == 200

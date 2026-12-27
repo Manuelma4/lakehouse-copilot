@@ -21,12 +21,14 @@ from . import __version__
 
 
 class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=2000)
     mode: Literal["ollama", "evidence"] = "ollama"
     retrieval: Literal["lexical", "hybrid"] = "lexical"
 
 
 class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     trace_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     rating: Literal[-1, 1]
     comment: str = Field(default="", max_length=1000)

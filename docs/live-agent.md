@@ -8,7 +8,9 @@ canonical fixture/result updates are distinct from in-game round telemetry.
 
 The service API is `LiveCopilot(registry, model_api, state)`. `ask(provider, question, mode="ollama", match_id=None,
 team_id=None)` requires one supported provider, a question of at most 2,000 characters, and at most one context.
-The HTTP adapter registers the proposed `/live/chat` route separately from synthetic and research chat routes.
+Send current-data questions to `/live/chat` and ratings to `/live/feedback`. The snapshot routes
+`/chat` and `/feedback` return HTTP 422 for unknown fields, including `provider` and
+`snapshot_fingerprint`. Research feedback at `/open-football/feedback` also rejects extra fields.
 `mode="evidence"` returns an explicitly labelled deterministic evidence browser and calls no generative model.
 
 Each investigation calls `registry.capture(provider)` exactly once. Its tools, health envelope, response, citations
