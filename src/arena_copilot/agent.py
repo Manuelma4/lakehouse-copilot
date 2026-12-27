@@ -220,7 +220,11 @@ class Copilot:
             raise ModelUnavailable("Model returned an invalid chat response")
         calls = message.get("tool_calls", [])
         tokens = result.get("eval_count", 0)
-        if (not isinstance(calls, list)
+        # Tool requests are replayed in the next turn. Never forward a
+        # model-supplied user or system message as part of that history.
+        if (message.get("role", "assistant") != "assistant"
+                or not isinstance(message.get("content", ""), str)
+                or not isinstance(calls, list)
                 or any(not isinstance(call, dict) or not isinstance(function := call.get("function"), dict)
                        or not isinstance(name := function.get("name"), str) or not name.strip()
                        or not isinstance(function.get("arguments", {}), dict)

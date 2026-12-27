@@ -402,3 +402,20 @@ def test_incomplete_generation_cannot_supply_a_cited_answer_or_tools(tmp_path, m
             agent.ask("List football evidence", mode="ollama")
     finally:
         agent.close()
+
+
+@pytest.mark.parametrize("fields", [{"role": "user"}, {"role": "system"}, {"content": ["unexpected"]}])
+def test_invalid_assistant_message_cannot_dispatch_tools(tmp_path, monkeypatch, fields):
+    from arena_copilot.agent import ModelUnavailable
+
+    call = {"function": {"name": "list_matches", "arguments": {}}}
+    payload = {"message": {"role": "assistant", "content": "", "tool_calls": [call], **fields}}
+    reply = httpx.Response(200, json=payload, request=httpx.Request("POST", "http://unused"))
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: reply)
+    agent = Copilot(default_fixture(), tmp_path)
+    monkeypatch.setattr(agent.tools, "call", lambda *_: pytest.fail("invalid message reached dispatch"))
+    try:
+        with pytest.raises(ModelUnavailable):
+            agent.ask("List football evidence")
+    finally:
+        agent.close()
