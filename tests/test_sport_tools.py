@@ -419,3 +419,47 @@ def test_invalid_assistant_message_cannot_dispatch_tools(tmp_path, monkeypatch, 
             agent.ask("List football evidence")
     finally:
         agent.close()
+
+
+def test_response_model_must_match_the_recorded_model(tmp_path, monkeypatch):
+    from arena_copilot.agent import ModelUnavailable
+
+    agent = Copilot(default_fixture(), tmp_path)
+    agent.model = "local"
+    monkeypatch.setattr(agent, "model_digest", lambda: None)
+    answer = {"answer": "Fixture", "citation_ids": ["gold/match_history.parquet"], "abstained": False}
+    payload = {"model": "local:latest", "message": {"content": json.dumps(answer)}}
+
+    def reply(url, **kwargs):
+        return httpx.Response(200, json=payload, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    question = "Describe pre-match form for synthetic:football:000590"
+    try:
+        assert agent.ask(question, mode="ollama")["model"] == "local"
+        for name in ("local:other", "different", None):
+            payload["model"] = name
+            with pytest.raises(ModelUnavailable):
+                agent.ask(question, mode="ollama")
+        agent.model = "local:other"
+        payload["model"] = "local"
+        payload["message"] = {"tool_calls": [{"function": {"name": "list_matches", "arguments": {}}}]}
+        monkeypatch.setattr(agent.tools, "call", lambda *_: pytest.fail("wrong model reached dispatch"))
+        with pytest.raises(ModelUnavailable):
+            agent.ask("List football evidence", mode="ollama")
+    finally:
+        agent.close()
+
+
+def test_implicit_and_explicit_latest_tags_must_agree_on_digest(tmp_path, monkeypatch):
+    models = [{"name": "local:latest", "digest": "one"}]
+    monkeypatch.setattr(httpx, "get", lambda url, **kwargs: httpx.Response(
+        200, json={"models": models}, request=httpx.Request("GET", url)))
+    agent = Copilot(default_fixture(), tmp_path)
+    agent.model = "local"
+    try:
+        assert agent.model_digest() == "one"
+        models.append({"name": "local", "digest": "two"})
+        assert agent.model_digest() is None
+    finally:
+        agent.close()

@@ -194,6 +194,10 @@ class Copilot:
             raise ModelUnavailable("Hybrid retrieval requires the local Nomic embedding model and a built index") from error
         return dict(documents=documents, evidence=[], calls=0, tokens=0)
 
+    def _matches_model(self, name):
+        # Ollama may include the default tag even when the request omitted it.
+        return isinstance(name, str) and name.removesuffix(":latest") == self.model.removesuffix(":latest")
+
     @traced("arena.ollama")
     def _chat(self, messages, tools=None, output_schema=None):
         if remaining() <= 0:
@@ -216,6 +220,7 @@ class Copilot:
         # A non-streaming response can contain parseable JSON even when
         # generation stopped at the token limit. Check before dispatch.
         if (not isinstance(message, dict) or result.get("error") is not None
+                or not self._matches_model(result.get("model", self.model))
                 or result.get("done", True) is not True or result.get("done_reason", "stop") != "stop"):
             raise ModelUnavailable("Model returned an invalid chat response")
         calls = message.get("tool_calls", [])
@@ -437,7 +442,7 @@ class Copilot:
         # Optional provenance must not depend on the order of conflicting tags.
         found = None
         for model in models:
-            if isinstance(model, dict) and model.get("name") == self.model:
+            if isinstance(model, dict) and self._matches_model(model.get("name")):
                 digest = model.get("digest")
                 if not isinstance(digest, str) or not digest.strip() or not digest.isprintable():
                     return None
