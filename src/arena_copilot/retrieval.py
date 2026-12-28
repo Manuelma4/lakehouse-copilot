@@ -105,7 +105,10 @@ class Retriever:
                     # matrix and metadata pair before loading either array.
                     if archive.files.count("metadata") != 1 or archive.files.count("vectors") != 1:
                         raise ValueError(message)
-                    meta = json.loads(archive["metadata"].item(), object_pairs_hook=unique_model_fields)
+                    metadata = archive["metadata"]
+                    if not isinstance(metadata, np.ndarray) or metadata.shape != ():
+                        raise ValueError(message)
+                    meta = json.loads(metadata.item(), object_pairs_hook=unique_model_fields)
                     vectors = archive["vectors"]
             else:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"), object_pairs_hook=unique_model_fields)

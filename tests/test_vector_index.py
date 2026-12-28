@@ -223,3 +223,26 @@ def test_wrong_model_rebuild_preserves_the_last_usable_bundle(tmp_path, monkeypa
             index.build_vectors("http://unused", "example-model")
     assert bundle.read_bytes() == previous
     assert index.search("synthetic", base_url="offline", model="example-model")[0]["id"] == "docs/notes.md"
+
+
+@pytest.mark.parametrize("raw", [False, True])
+def test_bundle_requires_scalar_array_metadata_before_query_embedding(tmp_path, monkeypatch, raw):
+    from zipfile import ZipFile
+
+    index, calls = sample_vector_index(tmp_path, monkeypatch)
+    bundle = index.state / "vectors.npz"
+    if raw:
+        with ZipFile(bundle) as archive:
+            matrix = archive.read("vectors.npy")
+        with ZipFile(bundle, "w") as archive:
+            archive.writestr("vectors.npy", matrix)
+            archive.writestr("metadata.npy", b"{}")
+    else:
+        with np.load(bundle, allow_pickle=False) as archive:
+            metadata, vectors = archive["metadata"], archive["vectors"]
+        np.savez(bundle, metadata=metadata.reshape(1), vectors=vectors)
+
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+    assert calls == [False]
+    assert index.search("synthetic")[0]["id"] == "docs/notes.md"
