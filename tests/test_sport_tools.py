@@ -477,3 +477,22 @@ def test_invalid_filters_cannot_turn_into_an_unfiltered_query(name, field, value
     with pytest.raises(ValueError):
         tools.call(name, {field: value})
     assert tools.call(name, {})["rows"]
+
+
+@pytest.mark.parametrize("conflict", ["error", "model", "name"])
+def test_failed_or_contradictory_tag_lookup_omits_digest(tmp_path, monkeypatch, conflict):
+    tag = {"name": "local:latest", "model": "local", "digest": "fixture"}
+    payload = {"models": [tag]}
+    monkeypatch.setattr(httpx, "get", lambda url, **kwargs: httpx.Response(
+        200, json=payload, request=httpx.Request("GET", url)))
+    agent = Copilot(default_fixture(), tmp_path)
+    agent.model = "local"
+    try:
+        assert agent.model_digest() == "fixture"
+        if conflict == "error":
+            payload["error"] = "incomplete listing"
+        else:
+            payload["models"].append({**tag, conflict: "another"})
+        assert agent.model_digest() is None
+    finally:
+        agent.close()

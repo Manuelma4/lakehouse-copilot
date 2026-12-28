@@ -432,13 +432,20 @@ class Copilot:
             payload = response.json(object_pairs_hook=unique_model_fields)
         except (httpx.HTTPError, ValueError, RecursionError):
             return None
-        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(payload, dict) or payload.get("error") is not None:
+            return None
+        models = payload.get("models")
         if not isinstance(models, list):
             return None
         # Optional provenance must not depend on the order of conflicting tags.
         found = None
         for model in models:
-            if isinstance(model, dict) and matches_model(self.model, model.get("name")):
+            if not isinstance(model, dict):
+                continue
+            named = matches_model(self.model, model.get("name"))
+            if "model" in model and matches_model(self.model, model["model"]) != named:
+                return None
+            if named:
                 digest = model.get("digest")
                 if not isinstance(digest, str) or not digest.strip() or not digest.isprintable():
                     return None
