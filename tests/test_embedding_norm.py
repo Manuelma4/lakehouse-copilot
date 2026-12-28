@@ -92,3 +92,25 @@ def test_duplicate_embedding_arrays_are_ambiguous(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response)
     with pytest.raises(EmbeddingResponseError):
         embed(["fixture"], "http://unused", "nomic")
+
+
+@pytest.mark.parametrize("query", [False, True])
+@pytest.mark.parametrize("metadata", [
+    {"model": "other"}, {"model": None}, {"model": "nomic:v2:latest"}, {"error": "failed"},
+])
+def test_same_dimension_does_not_make_embedding_spaces_interchangeable(monkeypatch, metadata, query):
+    def reply(url, **kwargs):
+        return httpx.Response(200, json={**metadata, "embeddings": [[1] * 768]}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    with pytest.raises(EmbeddingResponseError):
+        embed(["fixture"], "http://unused", "nomic:v2", query=query)
+
+
+def test_embedding_default_tag_preserves_the_registry_port(monkeypatch):
+    def reply(url, **kwargs):
+        return httpx.Response(200, json={"model": "registry:5000/nomic:latest", "embeddings": [[1] * 768]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    assert embed(["fixture"], "http://unused", "registry:5000/nomic").shape == (1, 768)

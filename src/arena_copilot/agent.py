@@ -16,7 +16,7 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .retrieval import EmbeddingResponseError, Retriever, unique_model_fields
+from .retrieval import EmbeddingResponseError, Retriever, matches_model, unique_model_fields
 from .observability import Observability, traced
 from .snapshot import snapshot_fingerprint, validate_snapshot
 from .tools import Tools, ollama_tool_definitions
@@ -194,10 +194,6 @@ class Copilot:
             raise ModelUnavailable("Hybrid retrieval requires the local Nomic embedding model and a built index") from error
         return dict(documents=documents, evidence=[], calls=0, tokens=0)
 
-    def _matches_model(self, name):
-        # Ollama may include the default tag even when the request omitted it.
-        return isinstance(name, str) and name.removesuffix(":latest") == self.model.removesuffix(":latest")
-
     @traced("arena.ollama")
     def _chat(self, messages, tools=None, output_schema=None):
         if remaining() <= 0:
@@ -220,7 +216,7 @@ class Copilot:
         # A non-streaming response can contain parseable JSON even when
         # generation stopped at the token limit. Check before dispatch.
         if (not isinstance(message, dict) or result.get("error") is not None
-                or not self._matches_model(result.get("model", self.model))
+                or not matches_model(self.model, result.get("model", self.model))
                 or result.get("done", True) is not True or result.get("done_reason", "stop") != "stop"):
             raise ModelUnavailable("Model returned an invalid chat response")
         calls = message.get("tool_calls", [])
@@ -442,7 +438,7 @@ class Copilot:
         # Optional provenance must not depend on the order of conflicting tags.
         found = None
         for model in models:
-            if isinstance(model, dict) and self._matches_model(model.get("name")):
+            if isinstance(model, dict) and matches_model(self.model, model.get("name")):
                 digest = model.get("digest")
                 if not isinstance(digest, str) or not digest.strip() or not digest.isprintable():
                     return None

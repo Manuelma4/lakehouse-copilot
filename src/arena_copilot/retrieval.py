@@ -17,13 +17,26 @@ class EmbeddingResponseError(ValueError):
     """The local embedding service returned an unusable payload."""
 
 
+def matches_model(requested: str, reported: object) -> bool:
+    def tagged(name: str) -> str:
+        # Only the last path segment carries a tag. Preserve registry ports.
+        return name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
+
+    return isinstance(reported, str) and tagged(requested) == tagged(reported)
+
+
 def embed(texts: list[str], base_url: str, model: str, query=False, timeout=120) -> np.ndarray:
     prefix = "search_query: " if query else "search_document: "
     response = httpx.post(base_url.rstrip("/") + "/api/embed", timeout=max(0.1, timeout),
                          json=dict(model=model, input=[prefix + t for t in texts], truncate=False, keep_alive=0))
     response.raise_for_status()
     try:
-        rows = response.json(object_pairs_hook=unique_model_fields)["embeddings"]
+        payload = response.json(object_pairs_hook=unique_model_fields)
+        # Query and document vectors must belong to the same model space.
+        if (not isinstance(payload, dict) or payload.get("error") is not None
+                or not matches_model(model, payload.get("model", model))):
+            raise ValueError("Unexpected embedding response")
+        rows = payload["embeddings"]
         # NumPy would silently turn JSON booleans and numeric strings into coordinates.
         if (not isinstance(rows, list) or len(rows) != len(texts)
                 or any(not isinstance(row, list) or len(row) != 768
