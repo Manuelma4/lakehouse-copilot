@@ -189,3 +189,37 @@ def test_unscaled_saved_vectors_fail_before_query_embedding(tmp_path, monkeypatc
         index.search("synthetic", base_url="offline", model="example-model")
     assert calls == [False]
     assert index.search("synthetic")[0]["id"] == "docs/notes.md"
+
+
+@pytest.mark.parametrize("member", ["metadata.npy", "vectors.npy"])
+def test_duplicate_bundle_entries_fail_before_query_embedding(tmp_path, monkeypatch, member):
+    from zipfile import ZipFile
+
+    index, calls = sample_vector_index(tmp_path, monkeypatch)
+    with ZipFile(index.state / "vectors.npz", "a") as archive:
+        original = archive.read(member)
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            archive.writestr(member, original)
+
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+    assert calls == [False]
+    assert index.search("synthetic")[0]["id"] == "docs/notes.md"
+
+
+def test_wrong_model_rebuild_preserves_the_last_usable_bundle(tmp_path, monkeypatch):
+    import httpx
+
+    from arena_copilot.retrieval import EmbeddingResponseError, embed
+
+    index, _ = sample_vector_index(tmp_path, monkeypatch)
+    bundle = index.state / "vectors.npz"
+    previous = bundle.read_bytes()
+    with monkeypatch.context() as patch:
+        patch.setattr("arena_copilot.retrieval.embed", embed)
+        patch.setattr(httpx, "post", lambda url, **kwargs: httpx.Response(
+            200, json={"model": "other", "embeddings": [[1] * 768]}, request=httpx.Request("POST", url)))
+        with pytest.raises(EmbeddingResponseError):
+            index.build_vectors("http://unused", "example-model")
+    assert bundle.read_bytes() == previous
+    assert index.search("synthetic", base_url="offline", model="example-model")[0]["id"] == "docs/notes.md"

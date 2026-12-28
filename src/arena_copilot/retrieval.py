@@ -101,6 +101,10 @@ class Retriever:
         try:
             if bundle.exists():
                 with np.load(bundle, allow_pickle=False) as archive:
+                    # ZIP permits duplicate names. Require an unambiguous
+                    # matrix and metadata pair before loading either array.
+                    if archive.files.count("metadata") != 1 or archive.files.count("vectors") != 1:
+                        raise ValueError(message)
                     meta = json.loads(archive["metadata"].item(), object_pairs_hook=unique_model_fields)
                     vectors = archive["vectors"]
             else:
