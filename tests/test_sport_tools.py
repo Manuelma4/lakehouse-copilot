@@ -463,3 +463,17 @@ def test_implicit_and_explicit_latest_tags_must_agree_on_digest(tmp_path, monkey
         assert agent.model_digest() is None
     finally:
         agent.close()
+
+
+@pytest.mark.parametrize("name, field, value", [
+    ("list_matches", "competition_name", ""),
+    ("list_matches", "status", None),
+    ("list_matches", "team_name", "  "),
+    ("get_team_stats", "team_name", ""),
+    ("get_team_stats", "sport", None),
+])
+def test_invalid_filters_cannot_turn_into_an_unfiltered_query(name, field, value):
+    tools = Tools(default_fixture())
+    with pytest.raises(ValueError):
+        tools.call(name, {field: value})
+    assert tools.call(name, {})["rows"]

@@ -50,6 +50,10 @@ class Tools:
         }
         if set(raw_args) - permitted[name]:
             raise ValueError("Unexpected tool arguments")
+        # Only an omitted filter means "all". A supplied null or empty
+        # name must not broaden a query to unrelated matches or teams.
+        if any(not isinstance(value, str) or not value.strip() for value in raw_args.values()):
+            raise ValueError("Tool arguments must be nonblank strings")
         if name in ("get_competition", "get_match_context"):
             try:
                 if name == "get_competition":
@@ -126,9 +130,9 @@ def ollama_tool_definitions():
             **({"match_id": {"type": "string"}} if name in ("get_prediction", "get_match_context") else {}),
             **({"competition_id": {"type": "string"}} if name == "get_competition" else {}),
             **({"sport": {"type": "string", "enum": ["football", "valorant"]},
-                "team_name": {"type": "string"}} if name in ("list_matches", "get_team_stats") else {}),
+                "team_name": {"type": "string", "minLength": 1, "maxLength": 100}} if name in ("list_matches", "get_team_stats") else {}),
             **({"status": {"type": "string", "enum": list(get_args(MatchStatus))}} if name == "list_matches" else {}),
-            **({"competition_name": {"type": "string"}} if name == "list_matches" else {}),
+            **({"competition_name": {"type": "string", "minLength": 1, "maxLength": 120}} if name == "list_matches" else {}),
         }, required=["match_id"] if name in ("get_prediction", "get_match_context") else
                     ["competition_id"] if name == "get_competition" else [], additionalProperties=False)))
         for name in TOOL_NAMES]
