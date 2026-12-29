@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 import unicodedata
+import zlib
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -119,7 +120,7 @@ class Retriever:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"), object_pairs_hook=unique_model_fields)
                 with (self.state / "vectors.npy").open("rb") as matrix:
                     vectors = np.load(matrix, allow_pickle=False)
-        except (OSError, EOFError, ValueError, TypeError, KeyError, BadZipFile, RecursionError) as error:
+        except (OSError, EOFError, ValueError, TypeError, KeyError, BadZipFile, zlib.error, RecursionError) as error:
             raise ValueError(message) from error
         ids = [document["id"] for document in self.documents]
         if (not isinstance(meta, dict) or meta.get("ids") != ids
