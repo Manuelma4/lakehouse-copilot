@@ -71,3 +71,32 @@ def test_reopening_unchanged_lexical_evidence_avoids_writes_and_repairs_stale_ro
     repaired = Retriever(root, state)
     assert repaired.search("stadium") == expected
     assert repaired.search("stale") == []
+
+
+def test_reopening_repairs_missing_extra_and_undecodable_fts_rows(tmp_path):
+    root = write_corpus(tmp_path / "source", "notes.md", "# Notes\nSynthetic stadium.")
+    state = tmp_path / "state"
+    first = Retriever(root, state)
+    expected = first.search("stadium")
+    for statement in (
+        f"DELETE FROM {first._table}",
+        f"INSERT INTO {first._table} VALUES ('extra', 'extra', 'extra')",
+        f"UPDATE {first._table} SET text = CAST(x'80' AS TEXT)",
+    ):
+        with closing(sqlite3.connect(first.database)) as db, db:
+            db.execute(statement)
+        repaired = Retriever(root, state)
+        assert repaired.search("stadium") == expected
+        with closing(sqlite3.connect(first.database)) as db:
+            assert db.execute(f"SELECT count(*) FROM {first._table}").fetchone() == (1,)
+
+
+def test_reopening_identical_corpus_with_an_active_reader(tmp_path):
+    root = write_corpus(tmp_path / "source", "notes.md", "# Notes\nSynthetic stadium.")
+    first = Retriever(root, tmp_path / "state")
+    with closing(sqlite3.connect(first.database)) as reader:
+        reader.execute("BEGIN")
+        assert reader.execute(f"SELECT count(*) FROM {first._table}").fetchone() == (1,)
+        reopened = Retriever(root, first.state)
+        assert reopened.search("stadium") == first.search("stadium")
+        assert reopened.search("absent") == []

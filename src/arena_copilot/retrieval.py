@@ -6,6 +6,7 @@ import sqlite3
 import unicodedata
 import zlib
 from contextlib import closing
+from itertools import zip_longest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
@@ -84,9 +85,12 @@ class Retriever:
                      unicodedata.normalize("NFC", doc["text"])) for doc in self.documents]
             # Reuse an unchanged corpus without rewriting the FTS index.
             # A matching table name alone cannot detect missing or stale rows.
-            stored = db.execute(f"SELECT id, title, text FROM {self._table} ORDER BY rowid")
-            if stored.fetchmany(len(rows) + 1) != rows:
-                stored.close()
+            # Invalid UTF-8 in cached TEXT must compare unequal to strict UTF-8
+            # source documents so the cache can be repaired on this connection.
+            db.text_factory = lambda raw: raw.decode("utf-8", errors="surrogateescape")
+            with closing(db.execute(f"SELECT id, title, text FROM {self._table} ORDER BY rowid")) as stored:
+                unchanged = all(actual == expected for actual, expected in zip_longest(stored, rows))
+            if not unchanged:
                 db.execute(f"DELETE FROM {self._table}")
                 db.executemany(f"INSERT INTO {self._table} VALUES (?,?,?)", rows)
 
