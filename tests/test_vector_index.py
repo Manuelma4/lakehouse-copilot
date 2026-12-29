@@ -270,3 +270,26 @@ def test_corrupt_deflate_stream_reports_rebuild_before_query_embedding(tmp_path,
         index.search("synthetic", base_url="offline", model="example-model")
     assert calls == [False]
     assert index.search("synthetic")[0]["id"] == "docs/notes.md"
+
+
+@pytest.mark.parametrize("damage", ["unknown_method", "encrypted"])
+def test_unreadable_bundle_member_requests_rebuild_before_query_embedding(tmp_path, monkeypatch, damage):
+    from zipfile import ZipFile
+
+    index, calls = sample_vector_index(tmp_path, monkeypatch)
+    bundle = index.state / "vectors.npz"
+    with ZipFile(bundle) as archive:
+        first = archive.infolist()[0]
+    # Update both ZIP headers while keeping the directory readable.
+    damaged = bytearray(bundle.read_bytes())
+    central = damaged.index(b"PK\x01\x02")
+    for flags in (first.header_offset + 6, central + 8):
+        if damage == "encrypted":
+            damaged[flags] |= 1
+        else:
+            damaged[flags + 2:flags + 4] = b"\xff\xff"
+    bundle.write_bytes(damaged)
+    with pytest.raises(ValueError, match="Rebuild the local embedding index"):
+        index.search("synthetic", base_url="offline", model="example-model")
+    assert calls == [False]
+    assert index.search("synthetic")[0]["id"] == "docs/notes.md"

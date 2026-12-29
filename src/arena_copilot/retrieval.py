@@ -115,11 +115,16 @@ class Retriever:
                     # matrix and metadata pair before loading either array.
                     if archive.files.count("metadata") != 1 or archive.files.count("vectors") != 1:
                         raise ValueError(message)
-                    metadata = archive["metadata"]
-                    if not isinstance(metadata, np.ndarray) or metadata.shape != ():
-                        raise ValueError(message)
-                    meta = json.loads(metadata.item(), object_pairs_hook=unique_model_fields)
-                    vectors = archive["vectors"]
+                    try:
+                        metadata = archive["metadata"]
+                        if not isinstance(metadata, np.ndarray) or metadata.shape != ():
+                            raise ValueError(message)
+                        meta = json.loads(metadata.item(), object_pairs_hook=unique_model_fields)
+                        vectors = archive["vectors"]
+                    except RuntimeError as error:
+                        # ZIP uses RuntimeError for encrypted members and its
+                        # subclass NotImplementedError for unsupported codecs.
+                        raise ValueError(message) from error
             else:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"), object_pairs_hook=unique_model_fields)
                 with (self.state / "vectors.npy").open("rb") as matrix:
