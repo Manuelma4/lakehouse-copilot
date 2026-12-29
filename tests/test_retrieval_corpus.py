@@ -54,3 +54,20 @@ def test_equal_lexical_scores_use_document_order_at_candidate_limit(tmp_path):
     assert [row["id"] for row in retriever.search("synthetic", limit=20)] == [
         f"docs/{number:02}.md" for number in range(20)
     ]
+
+
+def test_reopening_unchanged_lexical_evidence_avoids_writes_and_repairs_stale_rows(tmp_path):
+    root = write_corpus(tmp_path / "source", "notes.md", "# Cafe\u0301\nSynthetic stadium notes.")
+    state = tmp_path / "state"
+    first = Retriever(root, state)
+    expected = first.search("stadium")
+    assert expected
+    with closing(sqlite3.connect(first.database)) as observer:
+        before = observer.execute("PRAGMA data_version").fetchone()
+        assert Retriever(root, state).search("stadium") == expected
+        assert observer.execute("PRAGMA data_version").fetchone() == before
+        with observer:
+            observer.execute(f"UPDATE {first._table} SET text = 'stale'")
+    repaired = Retriever(root, state)
+    assert repaired.search("stadium") == expected
+    assert repaired.search("stale") == []

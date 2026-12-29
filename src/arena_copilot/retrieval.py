@@ -79,10 +79,15 @@ class Retriever:
         self._table = f"documents_{self.fingerprint()}"
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {self._table} USING fts5(id UNINDEXED,title,text)")
-            db.execute(f"DELETE FROM {self._table}")
-            db.executemany(f"INSERT INTO {self._table} VALUES (?,?,?)",
-                           [(doc["id"], unicodedata.normalize("NFC", doc["title"]),
-                             unicodedata.normalize("NFC", doc["text"])) for doc in self.documents])
+            rows = [(doc["id"], unicodedata.normalize("NFC", doc["title"]),
+                     unicodedata.normalize("NFC", doc["text"])) for doc in self.documents]
+            # Reuse an unchanged corpus without rewriting the FTS index.
+            # A matching table name alone cannot detect missing or stale rows.
+            stored = db.execute(f"SELECT id, title, text FROM {self._table} ORDER BY rowid")
+            if stored.fetchmany(len(rows) + 1) != rows:
+                stored.close()
+                db.execute(f"DELETE FROM {self._table}")
+                db.executemany(f"INSERT INTO {self._table} VALUES (?,?,?)", rows)
 
     def build_vectors(self, base_url: str, model: str):
         vectors = embed([d["text"] for d in self.documents], base_url, model)
