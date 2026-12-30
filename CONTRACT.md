@@ -47,6 +47,11 @@ Each edge in `lineage.json` describes a transformation from `source` to
 one nonblank `transformation` and keep the graph acyclic. Use `[]` when no
 lineage is declared. These checks cover the declared dependencies only.
 
+In `quality.json`, each check represents a distinct failure group identified
+by rule, table and severity. Its `passed` count repeats `summary.valid_events`.
+Sum only the positive `failed` counts to recover `summary.quarantined`.
+An empty list of checks therefore means zero quarantined observations.
+
 Optional producer evidence includes `gold/match_history.parquet` and canonical
 `bronze/events.jsonl`, also covered by checksums.
 

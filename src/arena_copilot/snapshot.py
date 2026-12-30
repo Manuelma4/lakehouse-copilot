@@ -95,6 +95,14 @@ def _validate_quality(root):
         for row in checks
     ):
         raise SnapshotError("Invalid canonical quality checks")
+    groups = set()
+    for row in checks:
+        key = (row["rule"], row["table"], row["severity"])
+        if key in groups or not row["failed"] or row["passed"] != summary["valid_events"]:
+            raise SnapshotError("Invalid canonical quality failure group")
+        groups.add(key)
+    if sum(row["failed"] for row in checks) != summary["quarantined"]:
+        raise SnapshotError("Invalid canonical quality quarantine total")
 
 
 def _validate_incidents(root):

@@ -440,6 +440,47 @@ def test_resealed_canonical_quality_still_needs_typed_counts(tmp_path, change):
         validate_snapshot(root)
 
 
+def test_quality_counts_valid_events_once_across_failure_groups(tmp_path):
+    from arena_copilot.snapshot import _validate_quality
+
+    checks = [dict(rule=reason, table="bronze_events", severity="warning", passed=7, failed=number)
+              for reason, number in (("schema", 1), ("revision", 2))]
+    summary = dict(valid_events=7, quarantined=3, last_run_status="succeeded")
+    path = tmp_path / "quality.json"
+    path.write_text(json.dumps(dict(summary=summary, checks=checks)))
+    _validate_quality(tmp_path)
+    checks[0]["failed"] = 0
+    summary["quarantined"] = 2
+    path.write_text(json.dumps(dict(summary=summary, checks=checks)))
+    with pytest.raises(SnapshotError, match="failure group"):
+        _validate_quality(tmp_path)
+
+
+@pytest.mark.parametrize("case", ["missing", "total", "passed", "duplicate"])
+def test_quality_summary_reconciles_with_failure_groups(tmp_path, case):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "quality.json"
+    quality = json.loads(path.read_text())
+    checks = quality["checks"]
+    if case == "missing":
+        checks.clear()
+    elif case == "total":
+        quality["summary"]["quarantined"] += 1
+    elif case == "passed":
+        checks[0]["passed"] += 1
+    else:
+        checks.append(checks[0].copy())
+        quality["summary"]["quarantined"] += checks[0]["failed"]
+    path.write_text(json.dumps(quality))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="Invalid canonical quality"):
+        validate_snapshot(root)
+
+
 @pytest.mark.parametrize("case", ["object", "duplicate", "formula", "table", "name"])
 def test_resealed_metric_definitions_must_match_the_catalog(tmp_path, case):
     root = tmp_path / "snapshot"
