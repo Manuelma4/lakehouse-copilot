@@ -314,6 +314,9 @@ def validate_snapshot(root: Path) -> dict:
         manifest = Manifest.model_validate(data).model_dump()
         if manifest["schema_version"] != "2.0" or manifest["data_kind"] not in ("synthetic", "api"):
             raise SnapshotError("Unsupported snapshot contract or data kind")
+        version = manifest["producer_version"]
+        if not version.strip() or any(ord(char) < 32 or ord(char) == 127 for char in version):
+            raise SnapshotError("Invalid snapshot producer version")
         generated = utc_time(manifest["generated_at"])
         cutoff = utc_time(manifest["as_of"])
         if generated < cutoff:

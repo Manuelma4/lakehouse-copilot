@@ -1469,3 +1469,15 @@ def test_snapshot_routes_reject_live_context_instead_of_ignoring_it(tmp_path):
         assert client.post("/chat", json={**question, **live}).status_code == 422
         assert client.post("/feedback", json={**rating, **live}).status_code == 422
         assert client.post("/feedback", json=rating).status_code == 200
+
+
+@pytest.mark.parametrize("version", ["", "  ", "dev\n1", "v\x7f"])
+def test_snapshot_rejects_unusable_producer_version(tmp_path, version):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["producer_version"] = version
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(SnapshotError, match="producer version"):
+        validate_snapshot(root)
