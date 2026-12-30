@@ -6,7 +6,7 @@ import sqlite3
 import unicodedata
 import zlib
 from contextlib import closing
-from itertools import zip_longest
+from itertools import islice, zip_longest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
@@ -148,7 +148,8 @@ class Retriever:
         return hashlib.sha256(json.dumps(self.documents, sort_keys=True).encode()).hexdigest()
 
     def search(self, question: str, limit=3, base_url=None, model=None, timeout=120):
-        words = re.findall(r"[^\W_]+", unicodedata.normalize("NFC", question))[:40]
+        matches = re.finditer(r"[^\W_]+", unicodedata.normalize("NFC", question))
+        words = [match.group() for match in islice(matches, 40)]
         if not words:
             return []
         expression = " OR ".join('"' + w + '"' for w in words)

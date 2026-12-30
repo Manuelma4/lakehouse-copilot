@@ -100,3 +100,13 @@ def test_reopening_identical_corpus_with_an_active_reader(tmp_path):
         reopened = Retriever(root, first.state)
         assert reopened.search("stadium") == first.search("stadium")
         assert reopened.search("absent") == []
+
+
+def test_lexical_limit_counts_repeated_words_and_keeps_the_fortieth(tmp_path):
+    root = write_corpus(tmp_path / "source", "notes.md", "# Café")
+    (root / "docs" / "later.md").write_text("# Travel", encoding="utf-8")
+    index = Retriever(root, tmp_path / "state")
+    prefix = "missing_" * 39 + "Cafe\u0301"
+    hits = index.search(prefix)
+    assert [row["id"] for row in hits] == ["docs/notes.md"]
+    assert index.search(prefix + " travel" * 1000) == hits
