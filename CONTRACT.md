@@ -41,6 +41,12 @@ nonblank `name`, `description`, `unit`, `table` and `formula`. The table must
 appear in `catalog.json`. The validator treats formulas as documentation and
 does not execute them. Use `[]` when the snapshot defines no metrics.
 
+Each edge in `lineage.json` describes a transformation from `source` to
+`target`. Both endpoints must name a catalog table or one of
+`provider_api_or_replay`, `bronze_events` and `predictions`. Give each pair
+one nonblank `transformation` and keep the graph acyclic. Use `[]` when no
+lineage is declared. These checks cover the declared dependencies only.
+
 Optional producer evidence includes `gold/match_history.parquet` and canonical
 `bronze/events.jsonl`, also covered by checksums.
 

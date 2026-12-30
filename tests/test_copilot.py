@@ -397,6 +397,14 @@ def test_canonical_model_comparison_requires_matching_sample_counts(tmp_path, sp
     [None],
     [{"source": "bronze_events", "target": "matches", "transformation": " "}],
     [{"source": "bronze_events", "target": 7, "transformation": "validated revisions"}],
+    [{"source": "missing", "target": "matches", "transformation": "revisions"}],
+    [{"source": "matches", "target": "missing", "transformation": "aggregation"}],
+    [{"source": "matches", "target": "matches", "transformation": "self"}],
+    [{"source": "matches", "target": "team_stats", "transformation": name}
+     for name in ("wins", "losses")],
+    [{"source": "matches", "target": "team_stats", "transformation": "aggregation"},
+     {"source": "team_stats", "target": "predictions", "transformation": "features"},
+     {"source": "predictions", "target": "matches", "transformation": "feedback"}],
 ])
 def test_resealed_canonical_lineage_requires_complete_edges(tmp_path, lineage):
     root = tmp_path / "snapshot"

@@ -6,6 +6,7 @@ import math
 import re
 from collections import defaultdict
 from fractions import Fraction
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone
 
@@ -126,6 +127,30 @@ def _validate_metrics(root, catalog):
                 or metric["table"] not in tables or metric["name"] in names):
             raise SnapshotError("Invalid canonical metric definition")
         names.add(metric["name"])
+
+
+def _validate_lineage(root, catalog):
+    lineage = _read_json(root / "lineage.json", "snapshot lineage")
+    if not isinstance(lineage, list):
+        raise SnapshotError("Invalid canonical lineage document")
+    nodes = {table["name"] for table in catalog} | {"provider_api_or_replay", "bronze_events", "predictions"}
+    graph = TopologicalSorter()
+    seen = set()
+    for edge in lineage:
+        if not isinstance(edge, dict) or any(
+            not isinstance(edge.get(key), str) or not edge[key].strip()
+            for key in ("source", "target", "transformation")
+        ):
+            raise SnapshotError("Invalid canonical lineage edge")
+        source, target = edge["source"], edge["target"]
+        if source not in nodes or target not in nodes or (source, target) in seen:
+            raise SnapshotError("Invalid canonical lineage reference")
+        seen.add((source, target))
+        graph.add(target, source)
+    try:
+        graph.prepare()
+    except CycleError as error:
+        raise SnapshotError("Invalid canonical lineage cycle") from error
 
 
 def _validate_catalog(root):
@@ -376,14 +401,7 @@ def validate_snapshot(root: Path) -> dict:
         _validate_incidents(root)
         _validate_model_report(root, cutoff, manifest["data_kind"])
         catalog = _validate_catalog(root)
-        lineage = _read_json(root / "lineage.json", "snapshot lineage")
-        if not isinstance(lineage, list) or any(
-            not isinstance(edge, dict)
-            or any(not isinstance(edge.get(key), str) or not edge[key].strip()
-                   for key in ("source", "target", "transformation"))
-            for edge in lineage
-        ):
-            raise SnapshotError("Invalid canonical lineage edges")
+        _validate_lineage(root, catalog)
         team_fields = ("team_a_id", "team_a", "team_b_id", "team_b")
         match_fields = ["match_id", "sport", "competition", *team_fields, "status", "start_time",
                         "observed_at", "completed_at", "score_a", "score_b", "best_of"]
