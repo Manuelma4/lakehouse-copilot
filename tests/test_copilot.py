@@ -528,6 +528,34 @@ def test_canonical_forecasts_check_scaled_logistic_features(tmp_path, field, val
         validate_snapshot(root)
 
 
+@pytest.mark.parametrize("sport, count, form, valid", [
+    ("football", 3, 1 / 6, True),
+    ("football", 3, 0.25, False),
+    ("football", 4, 0.375, True),
+    ("football", 10, 0.05, False),
+    ("valorant", 3, 1 / 3, True),
+    ("valorant", 3, 0.5, False),
+    ("valorant", 6, 0.2, True),
+])
+def test_form_uses_at_most_five_results_and_only_football_draws(tmp_path, sport, count, form, valid):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "predictions.json"
+    forecasts = json.loads(path.read_text())
+    forecast = next(row for row in forecasts if row["sport"] == sport)
+    forecast["evidence"].update(historical_matches_b=count, recent_form_b=form)
+    path.write_text(json.dumps(forecasts))
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if valid:
+        validate_snapshot(root)
+    else:
+        with pytest.raises(SnapshotError, match="recent form"):
+            validate_snapshot(root)
+
+
 @pytest.mark.parametrize("model", [None, "", "   ", 7])
 def test_canonical_forecasts_require_model_provenance(tmp_path, model):
     root = tmp_path / "snapshot"

@@ -563,6 +563,10 @@ def validate_snapshot(root: Path) -> dict:
                             or type(form) not in (int, float) or not 0 <= form <= 1
                             or type(elo) not in (int, float) or not -math.inf < elo < math.inf):
                         raise SnapshotError(f"Prediction feature evidence is invalid for team {side}")
+                    # Arena averages the last five outcomes. A football draw earns half a point.
+                    units = min(count, 5) * (2 if prediction["sport"] == "football" else 1)
+                    if not math.isclose(form * units, round(form * units), rel_tol=0, abs_tol=1e-12):
+                        raise SnapshotError(f"Impossible recent form for team {side}")
             latest_result = evidence["latest_result_used"]
             if latest_result is not None and utc_time(latest_result) > cutoff:
                 raise SnapshotError("Prediction feature evidence uses a result after the observation cutoff")
