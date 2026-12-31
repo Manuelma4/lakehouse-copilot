@@ -97,6 +97,8 @@ def _validate_quality(root):
     groups = set()
     for row in checks:
         key = (row["rule"], row["table"], row["severity"])
+        if row["table"] != "bronze_events" or row["severity"] not in ("warning", "error"):
+            raise SnapshotError("Invalid canonical quality scope")
         if key in groups or not row["failed"] or row["passed"] != summary["valid_events"]:
             raise SnapshotError("Invalid canonical quality failure group")
         groups.add(key)

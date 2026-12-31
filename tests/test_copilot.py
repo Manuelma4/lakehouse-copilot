@@ -456,14 +456,18 @@ def test_quality_counts_valid_events_once_across_failure_groups(tmp_path):
         _validate_quality(tmp_path)
 
 
-@pytest.mark.parametrize("case", ["missing", "total", "passed", "duplicate", "failed", "running"])
+@pytest.mark.parametrize("case", ["missing", "total", "passed", "duplicate", "failed", "running", "scope", "severity"])
 def test_quality_summary_reconciles_with_failure_groups(tmp_path, case):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
     path = root / "quality.json"
     quality = json.loads(path.read_text())
     checks = quality["checks"]
-    if case in ("failed", "running"):
+    if case == "scope":
+        checks[0]["table"] = "matches"
+    elif case == "severity":
+        checks[0]["severity"] = "unknown"
+    elif case in ("failed", "running"):
         quality["summary"]["last_run_status"] = case
     elif case == "missing":
         checks.clear()
