@@ -338,6 +338,11 @@ def _validate_model_report(root, cutoff, data_kind):
                     raise SnapshotError(f"Impossible accuracy for {sport} {split} {role} sample count")
 
 
+def _is_document(path):
+    # Retriever's docs/*.md glob includes the filename ".md", which has no suffix.
+    return path.parent == PurePosixPath("docs") and path.name.endswith(".md")
+
+
 def validate_snapshot(root: Path) -> dict:
     try:
         root = Path(root).resolve(strict=True)
@@ -363,17 +368,19 @@ def validate_snapshot(root: Path) -> dict:
                 or not set(providers) <= {"football-data", "pandascore"})):
             raise SnapshotError("Provider provenance disagrees with data kind")
         files = manifest["files"]
-        has_evidence = any(
-            PurePosixPath(name).parent == PurePosixPath("docs") and name.endswith(".md") for name in files
-        )
+        has_evidence = any(_is_document(PurePosixPath(name)) for name in files)
         if not REQUIRED <= set(files) or not has_evidence:
             raise SnapshotError("Required snapshot payload is missing")
         actual = set()
         for item in root.rglob("*"):
             if item.is_symlink():
                 raise SnapshotError("Symlinks are forbidden")
-            if item.is_file() and item != manifest_path:
-                actual.add(item.relative_to(root).as_posix())
+            relative = item.relative_to(root)
+            if item.is_file():
+                if item != manifest_path:
+                    actual.add(relative.as_posix())
+            elif _is_document(relative):
+                raise SnapshotError(f"Unusable snapshot document: {relative}")
         if actual != set(files):
             raise SnapshotError("Snapshot has missing or extra files")
         total = 0
@@ -389,7 +396,7 @@ def validate_snapshot(root: Path) -> dict:
             if total > 512_000_000:
                 raise SnapshotError("Snapshot exceeds the local-demo size limit")
             contents = None
-            if pure.parent == PurePosixPath("docs") and pure.suffix == ".md":
+            if _is_document(pure):
                 contents = item.read_bytes()
                 checksum = hashlib.sha256(contents).hexdigest()
             else:

@@ -1388,13 +1388,15 @@ def test_snapshot_requires_usable_competition_metadata(tmp_path, case):
     (b"Heading\n\xff", False),
     ("Evidence\nÉquipe\n".encode("utf-8"), True),
 ])
-def test_snapshot_documents_can_be_read_by_retrieval(tmp_path, body, valid):
+@pytest.mark.parametrize("filename", ["notes.md", ".md"])
+def test_snapshot_documents_can_be_read_by_retrieval(tmp_path, body, valid, filename):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    document = next((root / "docs").glob("*.md"))
+    document = root / "docs" / filename
     document.write_bytes(body)
+    assert document in (root / "docs").glob("*.md")
     name = document.relative_to(root).as_posix()
     manifest["files"][name] = hashlib.sha256(body).hexdigest()
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -1404,6 +1406,14 @@ def test_snapshot_documents_can_be_read_by_retrieval(tmp_path, body, valid):
     else:
         with pytest.raises(SnapshotError, match="Unusable snapshot document"):
             validate_snapshot(root)
+
+
+def test_snapshot_rejects_directory_matched_by_retrieval(tmp_path):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    (root / "docs" / "archive.md").mkdir()
+    with pytest.raises(SnapshotError, match="Unusable snapshot document"):
+        validate_snapshot(root)
 
 
 def test_snapshot_needs_at_least_one_document_retrieval_can_index(tmp_path):
