@@ -84,8 +84,7 @@ def _validate_quality(root):
     if not isinstance(quality, dict):
         raise SnapshotError("Invalid canonical quality document")
     summary, checks = quality.get("summary"), quality.get("checks")
-    if (not isinstance(summary, dict) or not isinstance(summary.get("last_run_status"), str)
-            or not summary["last_run_status"].strip()
+    if (not isinstance(summary, dict) or summary.get("last_run_status") != "succeeded"
             or any(type(summary.get(key)) is not int or summary[key] < 0 for key in ("valid_events", "quarantined"))):
         raise SnapshotError("Invalid canonical quality summary")
     if not isinstance(checks, list) or any(
