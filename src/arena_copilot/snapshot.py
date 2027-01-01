@@ -168,8 +168,9 @@ def _validate_catalog(root):
         raise SnapshotError("Invalid canonical catalog document")
     names = set()
     for table in tables:
-        if (not isinstance(table, dict) or not isinstance(table.get("description"), str)
-                or any(not isinstance(table.get(key), str) or not table[key].strip() for key in ("name", "layer"))
+        if (not isinstance(table, dict)
+                or any(not isinstance(table.get(key), str) or not table[key].strip()
+                       for key in ("name", "layer", "description"))
                 or not isinstance(table.get("columns"), list)):
             raise SnapshotError("Invalid canonical catalog table")
         if table["name"] in names:
@@ -177,8 +178,9 @@ def _validate_catalog(root):
         names.add(table["name"])
         columns = set()
         for column in table["columns"]:
-            if (not isinstance(column, dict) or not isinstance(column.get("description"), str)
-                    or any(not isinstance(column.get(key), str) or not column[key].strip() for key in ("name", "type"))):
+            if (not isinstance(column, dict)
+                    or any(not isinstance(column.get(key), str) or not column[key].strip()
+                           for key in ("name", "type", "description"))):
                 raise SnapshotError("Invalid canonical catalog column")
             if column["name"] in columns:
                 raise SnapshotError("Duplicate canonical catalog column name")

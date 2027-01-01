@@ -170,7 +170,8 @@ def test_canonical_incident_records_match_the_quality_api_contract(tmp_path, cas
             validate_snapshot(root)
 
 
-@pytest.mark.parametrize("case", ["object", "missing_columns", "duplicate_tables", "invalid_column", "duplicate_columns"])
+@pytest.mark.parametrize("case", ["object", "missing_columns", "duplicate_tables", "invalid_column", "duplicate_columns",
+                                  "blank_table_description", "blank_column_description"])
 def test_canonical_catalog_has_readable_table_and_column_schemas(tmp_path, case):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
@@ -182,6 +183,10 @@ def test_canonical_catalog_has_readable_table_and_column_schemas(tmp_path, case)
         del tables[0]["columns"]
     elif case == "duplicate_tables":
         tables.append(tables[0])
+    elif case == "blank_table_description":
+        tables[0]["description"] = " "
+    elif case == "blank_column_description":
+        tables[0]["columns"][0]["description"] = ""
     elif case == "invalid_column":
         tables[0]["columns"][0]["type"] = None
     else:
