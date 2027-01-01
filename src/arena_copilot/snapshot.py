@@ -211,9 +211,13 @@ def _valid_match_scores(match):
     )
 
 
+def _valid_series_length(best_of):
+    return type(best_of) is int and 1 <= best_of <= 9
+
+
 def _valid_valorant_result(match):
     best_of = match.get("best_of")
-    if type(best_of) is not int or not 1 <= best_of <= 9 or best_of % 2 == 0:
+    if not _valid_series_length(best_of) or best_of % 2 == 0:
         return False
     needed = best_of // 2 + 1
     a, b = match["score_a"], match["score_b"]
@@ -258,6 +262,8 @@ def _validate_match_history(path, schema, matches, cutoff):
                 start = utc_time(row["start_time"])
             except ValueError as error:
                 raise SnapshotError("Invalid match history kickoff") from error
+            if "best_of" in row and not _valid_series_length(row["best_of"]):
+                raise SnapshotError("Invalid match history series length")
             if not _valid_match_scores(row):
                 raise SnapshotError("Invalid match history score")
             if row["status"] == "finished":
@@ -482,7 +488,7 @@ def validate_snapshot(root: Path) -> dict:
             if not _valid_match_scores(match):
                 raise SnapshotError("Invalid canonical match score")
             best_of = match["best_of"]
-            valid_series_length = type(best_of) is int and 1 <= best_of <= 9
+            valid_series_length = _valid_series_length(best_of)
             if not valid_series_length and (match["status"] != "finished" or match["sport"] != "valorant"):
                 raise SnapshotError("Invalid canonical match series length")
             start = utc_time(match["start_time"])

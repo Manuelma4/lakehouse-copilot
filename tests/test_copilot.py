@@ -708,6 +708,7 @@ def test_forecast_names_and_kickoff_agree_with_canonical_match(tmp_path, case):
 @pytest.mark.parametrize("case", [
     "valid", "oversized", "partial", "duplicate_revision", "future_observation", "status", "negative", "missing", "teams", "competition",
     "blank_competition", "blank_name", "blank_id", "swapped", "replacement", "renamed",
+    "invalid_football_length", "invalid_scheduled_length", "missing_length",
 ])
 def test_match_history_validates_revision_identity_and_observation(tmp_path, case):
     root = tmp_path / "snapshot"
@@ -719,6 +720,12 @@ def test_match_history_validates_revision_identity_and_observation(tmp_path, cas
     result = next(row for row in rows if row["status"] == "finished")
     if case == "status":
         result.update(status="unknown", completed_at=None)
+    elif case == "invalid_football_length":
+        next(row for row in rows if row["sport"] == "football")["best_of"] = 0
+    elif case == "invalid_scheduled_length":
+        result.update(status="scheduled", completed_at=None, score_a=None, score_b=None, best_of=10)
+    elif case == "missing_length":
+        next(row for row in rows if row["sport"] == "football")["best_of"] = None
     elif case == "oversized":
         next(row for row in rows if row["sport"] == "football" and row["status"] == "finished")["score_b"] = 51
     elif case == "partial":
