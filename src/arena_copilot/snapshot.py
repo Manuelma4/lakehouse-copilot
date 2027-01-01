@@ -72,8 +72,16 @@ def _unique_json_fields(pairs, label):
 
 
 def _read_json(path, label):
+    def finite(token):
+        # parse_constant covers NaN and infinities, parse_float also catches overflow.
+        value = float(token)
+        if not math.isfinite(value):
+            raise SnapshotError(f"Non-finite {label} number")
+        return value
+
     try:
         return json.loads(path.read_text(encoding="utf-8"),
+                          parse_constant=finite, parse_float=finite,
                           object_pairs_hook=lambda pairs: _unique_json_fields(pairs, label))
     except RecursionError as error:
         raise SnapshotError("Malformed snapshot payload") from error

@@ -1586,3 +1586,23 @@ def test_snapshot_rejects_unusable_producer_version(tmp_path, version):
     path.write_text(json.dumps(manifest))
     with pytest.raises(SnapshotError, match="producer version"):
         validate_snapshot(root)
+
+
+@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e999", "-1e999"])
+def test_snapshot_rejects_nonfinite_json_inside_optional_metadata(tmp_path, token):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    path = root / "quality.json"
+    original = path.read_text()
+    manifest = json.loads((root / "manifest.json").read_text())
+
+    def reseal(value):
+        path.write_text('{"extra":{"reading":' + value + '},' + original.lstrip()[1:])
+        manifest["files"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        (root / "manifest.json").write_text(json.dumps(manifest))
+
+    reseal(json.dumps(token))
+    validate_snapshot(root)
+    reseal(token)
+    with pytest.raises(SnapshotError, match="Non-finite snapshot quality"):
+        validate_snapshot(root)
