@@ -248,23 +248,28 @@ def test_bundle_requires_scalar_array_metadata_before_query_embedding(tmp_path, 
     assert index.search("synthetic")[0]["id"] == "docs/notes.md"
 
 
-def test_corrupt_deflate_stream_reports_rebuild_before_query_embedding(tmp_path, monkeypatch):
-    from zipfile import ZIP_DEFLATED, ZipFile
+@pytest.mark.parametrize("codec", ["deflate", "lzma"])
+def test_corrupt_stream_reports_rebuild_before_query_embedding(tmp_path, monkeypatch, codec):
+    from zipfile import ZIP_DEFLATED, ZIP_LZMA, ZipFile
+
+    compression = ZIP_DEFLATED if codec == "deflate" else ZIP_LZMA
 
     index, calls = sample_vector_index(tmp_path, monkeypatch)
     bundle = index.state / "vectors.npz"
     with ZipFile(bundle) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
-    with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
+    with ZipFile(bundle, "w", compression=compression) as archive:
         for name, body in members.items():
             archive.writestr(name, body)
     assert index.load_vectors("example-model").shape == (1, 768)
     with ZipFile(bundle) as archive:
         member = archive.getinfo("vectors.npy")
-    # Set the reserved DEFLATE block type, keeping the ZIP directory readable.
     offset = member.header_offset + 30 + len(member.filename) + len(member.extra)
     damaged = bytearray(bundle.read_bytes())
-    damaged[offset] |= 0b110
+    if codec == "deflate":
+        damaged[offset] |= 0b110  # Reserved DEFLATE block type.
+    else:
+        damaged[offset + 4] = 0xff  # Invalid LZMA properties after the ZIP codec header.
     bundle.write_bytes(damaged)
     with pytest.raises(ValueError, match="Rebuild the local embedding index"):
         index.search("synthetic", base_url="offline", model="example-model")
