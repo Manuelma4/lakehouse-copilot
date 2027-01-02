@@ -286,10 +286,14 @@ def _validate_match_history(path, schema, matches, cutoff):
             elif row["completed_at"] is not None:
                 raise SnapshotError("Invalid match history completion for unfinished match")
             revisions[revision] = observed
-    for revisions in observations.values():
+    for match_id, revisions in observations.items():
         ordered = [observed for _, observed in sorted(revisions.items())]
         if any(before >= after for before, after in zip(ordered, ordered[1:])):
             raise SnapshotError("Canonical match history observations must increase with revision")
+        # Earlier rows can contain corrections and physical order is irrelevant.
+        match = matches[match_id]
+        if "revision" in match and (type(match["revision"]) is not int or match["revision"] != max(revisions)):
+            raise SnapshotError("Latest match history revision disagrees with canonical match")
 
 
 def _validate_model_report(root, cutoff, data_kind):
@@ -476,6 +480,8 @@ def validate_snapshot(root: Path) -> dict:
         predictions = _read_json(root / "predictions.json", "predictions JSON")
         if not isinstance(predictions, list):
             raise SnapshotError("Predictions must be an array")
+        if "revision" in schemas["matches"].names:
+            match_fields.append("revision")
         rows = pq.read_table(root / "gold/matches.parquet", columns=match_fields).to_pylist()
         matches = {}
         match_names = {}

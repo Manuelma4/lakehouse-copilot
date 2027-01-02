@@ -1606,3 +1606,31 @@ def test_snapshot_rejects_nonfinite_json_inside_optional_metadata(tmp_path, toke
     reseal(token)
     with pytest.raises(SnapshotError, match="Non-finite snapshot quality"):
         validate_snapshot(root)
+
+
+@pytest.mark.parametrize("change", ["ahead", "behind", "corrected"])
+def test_match_history_ends_at_canonical_revision(tmp_path, change):
+    root = tmp_path / "snapshot"
+    shutil.copytree(default_fixture(), root)
+    name = "gold/match_history.parquet"
+    path = root / name
+    table = pq.read_table(path)
+    rows = table.to_pylist()
+    match_id = next(row["match_id"] for row in rows if row["revision"] == 2)
+    versions = sorted((r for r in rows if r["match_id"] == match_id), key=lambda r: r["revision"])
+    if change == "ahead":
+        versions[-1]["revision"] += 1
+    elif change == "behind":
+        rows.remove(versions[-1])
+    else:
+        versions[0]["team_a"] = "Earlier club name"
+    pq.write_table(pa.Table.from_pylist(rows[::-1], schema=table.schema), path)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    if change == "corrected":
+        assert validate_snapshot(root) == manifest
+    else:
+        with pytest.raises(SnapshotError, match="match history revision"):
+            validate_snapshot(root)
