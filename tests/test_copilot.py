@@ -1608,7 +1608,7 @@ def test_snapshot_rejects_nonfinite_json_inside_optional_metadata(tmp_path, toke
         validate_snapshot(root)
 
 
-@pytest.mark.parametrize("change", ["ahead", "behind", "corrected"])
+@pytest.mark.parametrize("change", ["ahead", "behind", "corrected", "status", "score"])
 def test_match_history_ends_at_canonical_revision(tmp_path, change):
     root = tmp_path / "snapshot"
     shutil.copytree(default_fixture(), root)
@@ -1622,6 +1622,14 @@ def test_match_history_ends_at_canonical_revision(tmp_path, change):
         versions[-1]["revision"] += 1
     elif change == "behind":
         rows.remove(versions[-1])
+    elif change == "score":
+        result = next(r for r in rows if r["sport"] == "football" and r["status"] == "finished"
+                      and r["revision"] == max(v["revision"] for v in rows if v["match_id"] == r["match_id"]))
+        result["score_a"] = (result["score_a"] + 1) % 51
+    elif change == "status":
+        scheduled = next(r for r in rows if r["status"] == "scheduled"
+                         and r["revision"] == max(v["revision"] for v in rows if v["match_id"] == r["match_id"]))
+        scheduled["status"] = "postponed"
     else:
         versions[0]["team_a"] = "Earlier club name"
     pq.write_table(pa.Table.from_pylist(rows[::-1], schema=table.schema), path)

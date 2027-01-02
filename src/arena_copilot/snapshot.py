@@ -285,6 +285,11 @@ def _validate_match_history(path, schema, matches, cutoff):
                     raise SnapshotError("Invalid match history completion")
             elif row["completed_at"] is not None:
                 raise SnapshotError("Invalid match history completion for unfinished match")
+            current = matches[match_id]
+            if revision == current.get("revision") and any(
+                row[key] != current[key] for key in ("status", "score_a", "score_b")
+            ):
+                raise SnapshotError("Current match history revision disagrees with the canonical result")
             revisions[revision] = observed
     for match_id, revisions in observations.items():
         ordered = [observed for _, observed in sorted(revisions.items())]
